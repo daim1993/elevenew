@@ -1,0 +1,5 @@
+Third-party files in this folder, served from our own domain:
+three.js 0.160.0 — MIT — (c) three.js authors — https://github.com/mrdoob/three.js
+cannon-es 0.20.0 — MIT — (c) cannon.js / cannon-es authors — https://github.com/pmndrs/cannon-es
+jsPDF 4.2.1 — MIT — (c) James Hall, yWorks and contributors — https://github.com/parallax/jsPDF
+Inter, Playfair Display, JetBrains Mono (variable, woff2 via Fontsource) — SIL Open Font License 1.1

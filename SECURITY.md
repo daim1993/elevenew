@@ -1,25 +1,40 @@
 # Security model
 
-## Accounts & sessions
-- **Studio-issued accounts only.** Public self-registration is closed; accounts are created in the CMS → Accounts desk. (Sole exception: a fresh, empty server accepts its first sign-up as the admin, so a new install can bootstrap.)
-- Passwords are salted + **scrypt-hashed**; never stored or logged in plaintext. Comparisons are **timing-safe** (`crypto.timingSafeEqual`).
-- Auth tokens are HMAC-SHA256-signed, expire after 30 days, and carry a **token version**: changing an account's password instantly signs out every existing session for it, everywhere. Deleting an account kills its access immediately.
-- Every user's data is isolated: builder projects are scoped to `ownerId` on every query; each client portal lives in its **own database file** (`server/portals/<id>.json`) — no query can cross accounts.
+Everything below is enforced by `server/server.js`, `server/security.js` and `server/sanitize.js`, and covered by `server/test/security.test.js`.
+
+## What the public can download
+An **allow-list** (`security.js`): root-level pages, scripts, styles and sounds, plus `assets/`, `cover/` and `vendor/`. Everything else is a 404: the `server/` folder, databases, portals, backups, logs, `.git`, and these docs. New files are private until they match.
+
+> **Before v3 the whole project folder was public**, including `server/db.json` (emails and password hashes), `server/events.log` and `.git`. If an earlier version was ever online, see "If an older version was deployed" below.
+
+## Accounts and sessions
+- Accounts are created by the studio. The one exception is the first admin on an empty server; in production that also needs the master password (`setupKey`).
+- Passwords: 10+ characters, salted and scrypt-hashed, compared in constant time. Unknown emails take as long as known ones.
+- Tokens are HMAC-signed. Changing a password, deleting an account or changing `ADMIN_PASSWORD` ends the sessions concerned at once. Master-password sessions last 12 hours, account sessions 30 days.
+- Live updates use a separate one-minute, stream-only ticket, so a session token never appears in a URL.
+- Only an admin can create, change or delete staff accounts or grant privileges, whatever other switches a staff member has.
 
 ## Attack mitigations
-- **Brute force:** both sign-in endpoints (client login + studio master password) lock an IP+identity pair for 10 minutes after 8 failures; failures are written to the audit log with IP. General API traffic is rate-limited per IP (240 req/min).
-- **XSS:** all user-supplied text is HTML-escaped before rendering; uploaded "images" are restricted to `data:image` URLs with quote/angle-bracket stripping; **Content-Security-Policy** locks scripts/styles to self + Google Fonts + the two CDNs, with `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'self'`.
-- **Headers:** nosniff, X-Frame-Options SAMEORIGIN, Referrer-Policy, Permissions-Policy, Cross-Origin-Opener-Policy, and HSTS when served over HTTPS.
-- **CORS:** open for local development; set `ORIGINS` (comma-separated) in production to allow-list exactly which sites may call the API.
-- **Path traversal:** portal file names are sanitised to `[A-Za-z0-9_-]` before touching the filesystem.
-- **Payload abuse:** JSON bodies capped (30 MB global, 24 MB per portal section), all string fields length-capped server-side.
+- **XSS:** a hash-based Content-Security-Policy with no `unsafe-inline` for scripts; injected scripts and `onclick=` attributes do not run. All stored text is escaped on output, and content, portal sections and builder plans are rebuilt field by field on input. SVG uploads are refused.
+- **No third-party requests:** fonts, three.js, cannon-es and jsPDF are served from `vendor/`.
+- **Brute force:** 12 tries per IP and account, then a growing cool-off. API, form and beacon rate limits per IP. Forms carry a hidden honeypot field.
+- **Clickjacking and sniffing:** `frame-ancestors 'none'`, `nosniff`, HSTS, COOP, a closed `Permissions-Policy`.
+- **CORS:** same-origin only in production. `ORIGINS` adds exact extra sites.
+- **Payloads:** 64 KB for visitors; large bodies only for a signed-in session, checked before parsing.
+- **Lost updates:** a studio save can never erase client messages, decisions or render approvals made in the meantime.
 
 ## Production guard
-The server **refuses to start** in production (`NODE_ENV=production` or Render) while `SECRET` or `ADMIN_PASSWORD` are still defaults. Set both, plus `ORIGINS`, before going live. Serve over HTTPS only.
+The server refuses to start in production with default or short secrets (`SECRET` 24+ characters, `ADMIN_PASSWORD` 12+). Behind a proxy set `TRUST_PROXY=1` (automatic on Render) so limits apply to each visitor rather than to the proxy. The Postgres certificate is verified.
 
-## Data & backups
-- `server/db.json` (accounts, content, builder projects), `server/portals/*.json` (per-client portals), `server/events.log` (audit trail) — all git-ignored; rolling backups every 6 h in `server/backups/` (last 14 kept).
-- Client portal writes are atomic (tmp file + rename), so a crash can't corrupt a portal.
+## If an older version was deployed
+1. Deploy this version.
+2. Change `SECRET` and `ADMIN_PASSWORD` in the host's environment settings. Everybody is signed out.
+3. Set a new password for every account in CMS → Accounts, and tell clients to change it anywhere they reused it.
+4. Treat names, emails and messages stored on that server as possibly seen by others. If clients are in the EU or UK, check whether you have to notify them.
 
-## Still recommended before real-client scale
-Email verification + self-service password reset, uploads in object storage instead of base64, dependency scans (`npm audit`) in CI, and an external penetration test. Report issues to creative@sentientbyelysian.com.
+## Known limits
+- Styles still allow `unsafe-inline` (the pages use style attributes).
+- Session tokens live in `localStorage`; the CSP is what protects them.
+- No email verification, self-service password reset or two-factor sign-in yet, and no external penetration test.
+
+Report issues to creative@sentientbyelysian.com.

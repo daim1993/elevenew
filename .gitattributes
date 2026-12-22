@@ -1,2 +1,10 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+*.jpg binary
+*.woff2 binary
+*.glb binary
+*.mp3 binary
+*.wav binary
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.command text eol=lf

@@ -1,0 +1,14 @@
+.git
+**/node_modules
+server/db.json*
+server/portals
+server/backups
+server/*.log*
+server/test
+app
+components
+*.md
+*.cmd
+*.bat
+*.command
+.env*

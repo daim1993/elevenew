@@ -2,8 +2,8 @@
 
 A single, self-contained web project for a high-end interior/architecture/exterior studio, plus two products:
 
-- **Marketing site** — `index.html` (home), `gallery.html` (3D coverflow), `materials.html` (interactive materials book).
-- **Room Builder** — `builder.html`, a browser CAD tool: draw plans, furnish rooms (real mm blocks, CAD layers), 3D wall view, cost estimate, and export **DXF / OBJ / PDF** (with DXF import round-trip).
+- **Marketing site** — `index.html` (home), `gallery.html` (project viewer), `materials.html` (interactive materials book).
+- **Room Builder** — `builder.html`, a browser CAD tool: draw plans, furnish rooms (real mm blocks, CAD layers), 3D wall view, cost estimate, and export **DXF / OBJ / PDF** (with DXF import round-trip); furniture appears in 3D at true size.
 - **CMS** — `cms.html`, edits all marketing content (text, photos, projects, materials) with a left-side navigator.
 - **Backend** — `server/`, a Node/Express API: accounts, content publishing, per-user builder projects with version history + share links, privacy-first analytics, rate limiting, security headers.
 
@@ -16,22 +16,32 @@ npm start            # → http://localhost:4000
 ```
 Open **http://localhost:4000**. The server hosts the whole site and the API.
 
-Opened directly from `file://` the pages still work (offline), falling back to the browser's local cache; the backend features (accounts, cloud projects, publishing) require the server.
+Use the server rather than opening the files directly: browsers block 3D modules on `file://`, and accounts, forms, publishing and the security headers all come from the server.
 
 ## Structure
 
 ```
-index.html gallery.html materials.html builder.html cms.html   # pages
-cms.js               # applies published content on public pages (+ backend sync)
-materials-data.js    # shared materials catalogue (page + CMS read it)
-elevate.css          # shared UI/UX polish + a11y layer
-site.js              # privacy-first analytics beacon + consent + client error log
-builder-cloud.js     # builder autosave/recovery + cloud save/list/share
-sfx.js               # UI sound (handpan) + scroll tick, muteable
-robots.txt sitemap.xml site.webmanifest favicon.svg 404.html
-privacy.html terms.html accessibility.html pricing.html
-server/              # Express API + tests + docs
-docs: ROADMAP.md BRAND.md CONTENT.md PITCH.md SECURITY.md LICENSE
+index.html gallery.html materials.html builder.html book.html pricing.html   # public pages
+portal.html cms.html admin.html                                              # client portal, studio CMS, inbox
+projects-data.js     # the built-in projects: one list for home, gallery and CMS
+materials-data.js    # the materials catalogue
+elevate.css          # shared design system: type, header, menu, buttons, footer
+chrome.js ambient.js motion.js sfx.js dialog.js stream.js site.js cms.js     # shared behaviour
+assets/              # page styles and scripts, project renders, 3D models
+cover/               # gallery opening sequence
+vendor/              # self-hosted fonts, three.js, cannon-es, jsPDF
+server/              # Express API, security, sanitising, tests
+docs: SECURITY.md DEPLOY.md BRAND.md CONTENT.md ROADMAP.md PITCH.md
+```
+
+A new top-level page or script is public automatically. Anything in a new folder is private until the folder is added to `PUBLIC_DIRS` in `server/security.js`.
+
+## Test
+
+```bash
+cd server
+npm test             # API, security and regression tests
+npm run audit        # known vulnerabilities in dependencies
 ```
 
 ## Honest status

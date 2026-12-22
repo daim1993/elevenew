@@ -9,7 +9,7 @@
 (function(){
   "use strict";
   var KEY="eleve_sfx_muted";
-  var muted = localStorage.getItem(KEY)==="1";
+  var muted=false; try{ muted=localStorage.getItem(KEY)==="1"; }catch(e){}
   var ctx=null, master=null;
 
   function init(){
@@ -107,9 +107,10 @@
     tick:function(){ tick(); },
     hover:function(){ note(peekFreq(),0.04,1.0); },   // whisper preview of the next note (no advance)
     isMuted:function(){ return muted; },
-    mute:function(m){ muted=!!m; localStorage.setItem(KEY,muted?"1":"0"); }
+    mute:function(m){ muted=!!m; try{ localStorage.setItem(KEY,muted?"1":"0"); }catch(e){} }
   };
 
+  /* localStorage can be blocked (private windows): never let that break a page */
   function unlock(){ init(); resume(); }
   window.addEventListener("pointerdown",unlock,true);
   window.addEventListener("keydown",unlock,true);
@@ -143,11 +144,11 @@
   function addToggle(){
     if(document.getElementById("sfxBtn")) return;
     var b=document.createElement("button"); b.id="sfxBtn"; b.type="button"; b.textContent="♪";
-    b.style.cssText="position:fixed;left:1.2rem;bottom:3.4rem;z-index:1001;width:30px;height:30px;border:1px solid #17181b;background:rgba(255,255,255,.55);color:#17181b;font-size:14px;line-height:1;cursor:pointer;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-radius:0;padding:0";
-    function paint(){ b.style.opacity=muted?"0.4":"0.9"; b.style.textDecoration=muted?"line-through":"none"; b.title=muted?"Sound off":"Sound on"; }
+    b.setAttribute("aria-label","Sound"); var hd=document.querySelector(".site-hdr,.p-hdr .right,.bar");
+    function paint(){ b.classList.toggle("off",muted); b.setAttribute("aria-pressed",muted?"false":"true"); b.title=muted?"Turn sound on":"Turn sound off"; }
     paint();
     b.addEventListener("click",function(){ muted=!muted; window.__sfx.mute(muted); paint(); if(!muted){ init(); resume(); window.__sfx.click(); } });
-    document.body.appendChild(b);
+    var before=hd&&hd.querySelector(".hdr-cta"); if(hd) hd.insertBefore(b,before); else { b.classList.add("floating"); document.body.appendChild(b); }
   }
   if(document.readyState!=="loading") addToggle(); else document.addEventListener("DOMContentLoaded",addToggle);
 })();

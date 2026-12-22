@@ -4,25 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Elevé · Content Manager</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   *{box-sizing:border-box;border-radius:0!important;margin:0;padding:0}
-  :root{--ink:#17181b;--soft:#6b6f76;--muted:#8b8f97;--line:#d7d9de;--bg:#edeff2;--card:#f6f7f9}
-  html,body{background:var(--bg);color:var(--ink);font-family:"Inter",system-ui,sans-serif;font-size:15px;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  :root{--ink:#17181b;--soft:#5c6068;--muted:#636871;--line:#d7d9de;--bg:#edeff2;--card:#f6f7f9}
+  html,body{background:var(--bg);color:var(--ink);font-family:"Inter",system-ui,sans-serif;font-size:15px;-webkit-font-smoothing:antialiased;overflow-x:clip}
   .mono{font-family:"JetBrains Mono",monospace}
 
   /* ---- header (same as the client portal) ---- */
   .bar{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:.95rem 1.4rem;
     background:rgba(237,239,242,.85);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-bottom:1px solid var(--ink)}
-  .bar .logo{font-family:"JetBrains Mono",monospace;font-size:.78rem;font-weight:500;letter-spacing:.3em;color:var(--ink);text-decoration:none;border:1px solid var(--ink);padding:.42rem .65rem;line-height:1}
-  .bar .sect{font-family:"JetBrains Mono",monospace;font-size:.6rem;letter-spacing:.3em;text-transform:uppercase;color:var(--muted)}
+  .bar .logo{font-family:"JetBrains Mono",monospace;font-size:.78rem;font-weight:500;letter-spacing:.1em;color:var(--ink);text-decoration:none;border:1px solid var(--ink);padding:.42rem .65rem;line-height:1}
+  .bar .sect{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
   .bar .right{margin-left:auto;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;font-family:"JetBrains Mono",monospace;font-size:.62rem;font-weight:500;line-height:1;letter-spacing:.14em;text-transform:uppercase;padding:.55rem .85rem;height:34px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;transition:.2s;text-decoration:none}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;font-family:"JetBrains Mono",monospace;font-size:.76rem;font-weight:500;line-height:1;letter-spacing:.06em;text-transform:uppercase;padding:.55rem .85rem;height:34px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;transition:.2s;text-decoration:none}
   .btn:hover{background:var(--ink);color:#fff}
   .btn.solid{background:var(--ink);color:#fff}.btn.solid:hover{background:#000;box-shadow:0 8px 18px rgba(23,24,27,.22)}
-  .save{font-family:"JetBrains Mono",monospace;font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);opacity:0;transition:.25s}
+  .save{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);opacity:0;transition:.25s}
   .save.on{opacity:1}
 
   /* ---- staff gate: the CMS renders nothing until a staff sign-in succeeds ---- */
@@ -33,7 +30,7 @@
   .cg-card::before,.cg-card::after{content:"";position:absolute;width:13px;height:13px;border:0 solid rgba(23,24,27,.6)}
   .cg-card::before{left:8px;top:8px;border-left-width:1px;border-top-width:1px}
   .cg-card::after{right:8px;bottom:8px;border-right-width:1px;border-bottom-width:1px}
-  .cg-card .kick{font-family:"JetBrains Mono",monospace;font-size:.6rem;letter-spacing:.3em;text-transform:uppercase;color:var(--muted);margin:0 0 .7rem}
+  .cg-card .kick{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 .7rem}
   .cg-card h1{font-family:"Playfair Display",serif;font-size:1.9rem;font-weight:600;line-height:1.15;margin:0 0 .4rem}
   .cg-card h1 em{font-style:italic;font-weight:500}
   .cg-card .sub{font-size:.85rem;color:var(--soft);line-height:1.6;margin:0 0 1.4rem}
@@ -45,10 +42,10 @@
   @media(max-width:760px){.layout{grid-template-columns:1fr}}
   .side{position:sticky;top:60px;align-self:start;border-right:1px solid rgba(23,24,27,.6);min-height:calc(100vh - 60px);padding:1.6rem 0;z-index:5}
   @media(max-width:760px){.side{position:static;min-height:0;border-right:none;border-bottom:1px solid var(--ink);display:flex;flex-wrap:wrap;padding:.5rem}}
-  .side .navlbl{font-family:"JetBrains Mono",monospace;font-size:.58rem;letter-spacing:.26em;text-transform:uppercase;color:var(--muted);padding:0 1.5rem 1rem}
+  .side .navlbl{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:0 1.5rem 1rem}
   @media(max-width:760px){.side .navlbl{display:none}}
   .side button{display:flex;align-items:baseline;gap:.7rem;width:100%;text-align:left;background:none;border:none;font:inherit;font-size:.88rem;color:var(--ink);padding:.62rem 1.5rem;cursor:pointer;border-left:3px solid transparent;transition:.18s}
-  .side button::before{content:attr(data-no);font-family:"JetBrains Mono",monospace;font-size:.58rem;letter-spacing:.08em;color:var(--muted)}
+  .side button::before{content:attr(data-no);font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.08em;color:var(--muted)}
   .side button:hover{background:rgba(23,24,27,.05)}
   .side button.on{border-left-color:var(--ink);background:rgba(23,24,27,.06);font-weight:600}
   .side button.on::before{color:var(--ink)}
@@ -63,7 +60,7 @@
   @media(prefers-reduced-motion:reduce){.panel.on{animation:none}}
   .panel>h2{font-family:"Playfair Display",serif;font-size:clamp(1.7rem,3.4vw,2.4rem);font-weight:600;line-height:1.15;text-wrap:balance;margin-bottom:.4rem}
   .panel>h2 em{font-style:italic;font-weight:500}
-  .panel>.sub{font-family:"JetBrains Mono",monospace;font-size:.6rem;letter-spacing:.3em;text-transform:uppercase;color:var(--muted);margin-bottom:1.8rem}
+  .panel>.sub{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:1.8rem}
   /* ---- brand form controls: no native chrome anywhere ---- */
   :root{accent-color:var(--ink)}
   select{appearance:none;-webkit-appearance:none;cursor:pointer;
@@ -79,7 +76,7 @@
 
   /* ---- fields ---- */
   .field{margin-bottom:1.15rem}
-  label{display:block;font-family:"JetBrains Mono",monospace;font-size:.58rem;letter-spacing:.22em;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem}
+  label{display:block;font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:.4rem}
   input[type=text],textarea,select{width:100%;font:inherit;font-size:.92rem;color:var(--ink);background-color:#fff;border:1px solid rgba(23,24,27,.3);padding:.6rem .7rem;outline:none;transition:.15s}
   input[type=text]:focus,textarea:focus,select:focus{border-color:var(--ink)}
   textarea{resize:vertical;min-height:4.2rem;line-height:1.5}
@@ -90,59 +87,59 @@
   .grp::before,.grp::after{content:"";position:absolute;width:12px;height:12px;border:0 solid rgba(23,24,27,.5);pointer-events:none;z-index:1}
   .grp::before{left:7px;top:7px;border-left-width:1px;border-top-width:1px}
   .grp::after{right:7px;bottom:7px;border-right-width:1px;border-bottom-width:1px}
-  .grp>.gh{display:flex;align-items:center;justify-content:space-between;gap:.6rem;font-family:"JetBrains Mono",monospace;font-size:.62rem;letter-spacing:.24em;text-transform:uppercase;color:var(--muted);font-weight:500;margin-bottom:1rem}
-  .grp>.gh .del{font-family:"JetBrains Mono",monospace;font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;border:1px solid rgba(23,24,27,.3);padding:.28rem .5rem;cursor:pointer;color:var(--soft);background:none;transition:.18s}
+  .grp>.gh{display:flex;align-items:center;justify-content:space-between;gap:.6rem;font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:500;margin-bottom:1rem}
+  .grp>.gh .del{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;border:1px solid rgba(23,24,27,.3);padding:.28rem .5rem;cursor:pointer;color:var(--soft);background:none;transition:.18s}
   .grp>.gh .del:hover{border-color:#8a2b2b;color:#fff;background:#8a2b2b}
   .img-row{display:flex;align-items:center;gap:1rem}
   .thumb{width:84px;height:84px;border:1px solid rgba(23,24,27,.4);background:#fff center/cover no-repeat;flex:none}
   .img-actions{display:flex;flex-direction:column;gap:.45rem}
-  .file-lbl{display:inline-flex;align-items:center;justify-content:center;font-family:"JetBrains Mono",monospace;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;padding:.45rem .8rem;border:1px solid var(--ink);cursor:pointer;transition:.18s}
+  .file-lbl{display:inline-flex;align-items:center;justify-content:center;font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.12em;text-transform:uppercase;padding:.45rem .8rem;border:1px solid var(--ink);cursor:pointer;transition:.18s}
   .file-lbl:hover{background:var(--ink);color:#fff}
   input[type=file]{display:none}
-  .hint{font-size:.74rem;color:var(--soft);margin-top:.35rem;line-height:1.5}
+  .hint{font-size:.82rem;color:var(--soft);margin-top:.35rem;line-height:1.5}
   .note{position:relative;font-size:.85rem;color:#3c3e44;line-height:1.7;margin-bottom:1.8rem;border:1px solid rgba(23,24,27,.3);background:var(--card);padding:1rem 1.2rem}
   .note::before,.note::after{content:"";position:absolute;width:12px;height:12px;border:0 solid rgba(23,24,27,.5);pointer-events:none}
   .note::before{left:7px;top:7px;border-left-width:1px;border-top-width:1px}
   .note::after{right:7px;bottom:7px;border-right-width:1px;border-bottom-width:1px}
-  .addbtn{font-family:"JetBrains Mono",monospace;font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;padding:.8rem 1rem;border:1px dashed var(--ink);background:none;color:var(--ink);cursor:pointer;width:100%;transition:.2s}
+  .addbtn{font-family:"JetBrains Mono",monospace;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;padding:.8rem 1rem;border:1px dashed var(--ink);background:none;color:var(--ink);cursor:pointer;width:100%;transition:.2s}
   .addbtn:hover{background:var(--ink);color:#fff;border-style:solid}
   .book-tools{display:flex;align-items:center;justify-content:space-between;gap:.8rem;margin:.2rem 0 1.1rem;padding:.7rem .55rem .7rem .9rem;background:var(--card);border:1px solid rgba(23,24,27,.3)}
-  .book-tools .bt-label{font-family:"JetBrains Mono",monospace;font-size:.62rem;letter-spacing:.24em;text-transform:uppercase;color:var(--muted);font-weight:500}
-  .book-tools .del{flex:none;font-family:"JetBrains Mono",monospace;font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;border:1px solid rgba(23,24,27,.3);padding:.45rem .75rem;cursor:pointer;color:var(--soft);background:none;transition:.18s}
+  .book-tools .bt-label{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:500}
+  .book-tools .del{flex:none;font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.12em;text-transform:uppercase;border:1px solid rgba(23,24,27,.3);padding:.45rem .75rem;cursor:pointer;color:var(--soft);background:none;transition:.18s}
   .book-tools .del:hover{border-color:#8a2b2b;color:#fff;background:#8a2b2b}
   .book-tools .del.restore:hover{border-color:var(--ink);background:var(--ink);color:#fff}
   .img-grid{display:flex;flex-wrap:wrap;gap:.7rem;margin-top:.2rem}
   .img-cell{position:relative;width:112px;height:82px}
   .img-cell .thumb{width:112px;height:82px;background-size:cover;background-position:center;border:1px solid rgba(23,24,27,.3)}
-  .img-cell .img-no{position:absolute;left:0;bottom:0;font-family:"JetBrains Mono",monospace;font-size:.58rem;letter-spacing:.08em;background:var(--ink);color:#fff;padding:.12rem .34rem}
+  .img-cell .img-no{position:absolute;left:0;bottom:0;font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.08em;background:var(--ink);color:#fff;padding:.12rem .34rem}
   .img-x{position:absolute;top:-9px;right:-9px;width:22px;height:22px;line-height:1;text-align:center;border:1px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer;font-size:15px;padding:0;border-radius:0}
   .img-x:hover{background:#8a2b2b;color:#fff;border-color:#8a2b2b}
-  .img-add{display:flex;align-items:center;justify-content:center;width:112px;height:82px;border:1px dashed var(--ink);color:var(--ink);cursor:pointer;font-family:"JetBrains Mono",monospace;font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;text-align:center;transition:.18s}
+  .img-add{display:flex;align-items:center;justify-content:center;width:112px;height:82px;border:1px dashed var(--ink);color:var(--ink);cursor:pointer;font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;text-align:center;transition:.18s}
   .img-add:hover{background:var(--ink);color:#fff;border-style:solid}
  /* ---- portal master-control desk (portal-matched) ---- */
  .pd-bar{display:flex;gap:.6rem;align-items:flex-end;flex-wrap:wrap;margin-bottom:1.2rem}
  .pd-bar .field{margin:0;min-width:16rem;flex:1}
  .pd-pills{display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 1.2rem}
- .pd-pill{font-family:"JetBrains Mono",monospace;font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;padding:.5rem .85rem;border:1px solid rgba(23,24,27,.3);background:transparent;color:#3c3e44;cursor:pointer;transition:.2s}
+ .pd-pill{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.12em;text-transform:uppercase;padding:.5rem .85rem;border:1px solid rgba(23,24,27,.3);background:transparent;color:#3c3e44;cursor:pointer;transition:.2s}
  .pd-pill:hover{border-color:var(--ink);color:var(--ink)}
  .pd-pill.on{background:var(--ink);color:#fff;border-color:var(--ink)}
- .pd-status{font-family:"JetBrains Mono",monospace;font-size:.6rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+ .pd-status{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
  .swprev{display:inline-block;width:30px;height:30px;border:1px solid rgba(23,24,27,.4);vertical-align:middle;flex:none}
  /* desk two-column layout: section management left (capped), live comments rail right (fills the space) */
  .pd-cols{display:grid;grid-template-columns:minmax(0,46rem) minmax(20rem,1fr);gap:1.6rem;align-items:start}
  @media(max-width:1100px){.pd-cols{grid-template-columns:1fr}}
  .pd-side{position:sticky;top:66px;border:1px solid rgba(23,24,27,.3);background:var(--card)}
  @media(max-width:1100px){.pd-side{position:static}}
- .pd-side-h{display:flex;align-items:center;gap:.55rem;padding:.7rem .85rem;border-bottom:1px solid var(--ink);font-family:"JetBrains Mono",monospace;font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;color:var(--ink)}
+ .pd-side-h{display:flex;align-items:center;gap:.55rem;padding:.7rem .85rem;border-bottom:1px solid var(--ink);font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink)}
  .pd-bell{position:relative;display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;font-size:.9rem;line-height:1}
- .pd-bell .dot{position:absolute;top:-4px;right:-6px;min-width:14px;height:14px;padding:0 .18rem;background:#8a2b2b;color:#fff;font-family:"JetBrains Mono",monospace;font-size:.5rem;line-height:14px;text-align:center;border-radius:0}
+ .pd-bell .dot{position:absolute;top:-4px;right:-6px;min-width:14px;height:14px;padding:0 .18rem;background:#8a2b2b;color:#fff;font-family:"JetBrains Mono",monospace;font-size:.76rem;line-height:14px;text-align:center;border-radius:0}
  .pd-bell.ring{animation:bellring .6s ease}
  @keyframes bellring{0%,100%{transform:rotate(0)}20%{transform:rotate(16deg)}40%{transform:rotate(-12deg)}60%{transform:rotate(8deg)}80%{transform:rotate(-4deg)}}
  .pd-feed{max-height:70vh;overflow:auto;padding:.6rem}
  .pd-feed .fitem{margin-bottom:.6rem}
  .pd-feed .fitem:last-child{margin-bottom:0}
- .pd-feed .fref{font-family:"JetBrains Mono",monospace;font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);line-height:1.4}
- .pd-feed .fitem>.fref{display:block;font-size:.54rem;color:var(--soft);margin:.2rem 0 .45rem} /* the Reactions label */
+ .pd-feed .fref{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);line-height:1.4}
+ .pd-feed .fitem>.fref{display:block;font-size:.76rem;color:var(--soft);margin:.2rem 0 .45rem} /* the Reactions label */
  .pd-feed .empty{color:var(--soft);font-size:.82rem;line-height:1.6;padding:.4rem .1rem}
  /* clickable thread title bar — big, obvious, inverts to ink when open */
  .pd-feed .fhead{display:flex;align-items:center;justify-content:space-between;gap:.6rem;cursor:pointer;user-select:none;
@@ -150,7 +147,7 @@
  .pd-feed .fhead:hover{background:rgba(23,24,27,.07);border-color:var(--ink)}
  .pd-feed .fitem.open .fhead{background:var(--ink);border-color:var(--ink)}
  .pd-feed .fitem.open .fhead .fref,.pd-feed .fitem.open .fmeta,.pd-feed .fitem.open .fchev{color:#fff}
- .pd-feed .fmeta{display:inline-flex;align-items:center;gap:.5rem;font-family:"JetBrains Mono",monospace;font-size:.6rem;color:var(--soft);flex:none}
+ .pd-feed .fmeta{display:inline-flex;align-items:center;gap:.5rem;font-family:"JetBrains Mono",monospace;font-size:.76rem;color:var(--soft);flex:none}
  .pd-feed .fchev{display:inline-block;font-size:.9rem;line-height:1;transition:transform .15s;color:var(--ink)}
  .pd-feed .fitem.open .fchev{transform:rotate(90deg)}
  /* collapsed preview line — also clickable */
@@ -158,7 +155,7 @@
    padding:.5rem .7rem;border:1px solid rgba(23,24,27,.4);border-top:none;transition:background .15s}
  .pd-feed .fprev:hover{background:rgba(23,24,27,.04)}
  .pd-feed .fprev .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- .pd-feed .fprev .w{font-family:"JetBrains Mono",monospace;font-size:.5rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);flex:none}
+ .pd-feed .fprev .w{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);flex:none}
  .pd-feed .fitem.needs .fprev{color:var(--ink);font-weight:500}
  .pd-feed .fitem.needs .fhead .fref::after{content:"";display:inline-block;width:6px;height:6px;background:#8a2b2b;margin-left:.45rem;vertical-align:middle} /* client is waiting */
  .pd-feed .fitem.open .fhead .fref::after{display:none}
@@ -166,11 +163,11 @@
  /* thread bubbles — studio on paper, client in ink (exactly like the portal) */
  .pd-msg{max-width:88%;border:1px solid rgba(23,24,27,.25);border-left:3px solid var(--ink);background:var(--card);padding:.8rem .95rem;margin-bottom:.6rem;font-size:.88rem;line-height:1.6}
  .pd-msg.client{background:var(--ink);color:#f4f5f7;border-left:none;margin-left:auto}
- .pd-msg .w{font-family:"JetBrains Mono",monospace;font-size:.54rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:.3rem}
+ .pd-msg .w{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:.3rem}
  .pd-msg.client .w{color:#9aa0a8}
  .pd-act{display:flex;gap:.8rem;align-items:baseline;padding:.45rem 0;border-bottom:1px dotted rgba(23,24,27,.2);font-size:.82rem}
- .pd-act .t{font-family:"JetBrains Mono",monospace;font-size:.6rem;color:var(--muted);width:6.5rem;flex:none}
- .pd-act .b{font-family:"JetBrains Mono",monospace;font-size:.56rem;border:1px solid var(--ink);padding:.1rem .4rem;flex:none}
+ .pd-act .t{font-family:"JetBrains Mono",monospace;font-size:.76rem;color:var(--muted);width:6.5rem;flex:none}
+ .pd-act .b{font-family:"JetBrains Mono",monospace;font-size:.76rem;border:1px solid var(--ink);padding:.1rem .4rem;flex:none}
  .pd-act .b.s{background:var(--ink);color:#fff}
  .grid2c{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}
  @media(max-width:700px){.grid2c{grid-template-columns:1fr}}
@@ -178,41 +175,41 @@
  #p-portal input:focus,#p-portal textarea:focus,#p-portal select:focus,#p-accounts input:focus,#p-accounts select:focus{border-color:var(--ink)}
  #p-portal .grp,#p-accounts .grp{padding:1rem}
  #p-portal .irow,#p-accounts .irow{display:grid;gap:.5rem;align-items:end;margin-bottom:.6rem;padding-bottom:.6rem;border-bottom:1px dotted rgba(23,24,27,.2)}
- #p-portal .irow .del,#p-accounts .irow .del{font-family:"JetBrains Mono",monospace;font-size:.62rem;border:1px solid rgba(23,24,27,.3);background:none;color:var(--soft);cursor:pointer;padding:.5rem .6rem;height:34px;transition:.18s}
+ #p-portal .irow .del,#p-accounts .irow .del{font-family:"JetBrains Mono",monospace;font-size:.76rem;border:1px solid rgba(23,24,27,.3);background:none;color:var(--soft);cursor:pointer;padding:.5rem .6rem;height:34px;transition:.18s}
  #p-portal .irow .del:hover,#p-accounts .irow .del:hover{border-color:#8a2b2b;color:#fff;background:#8a2b2b}
- #p-portal .mini,#p-accounts .mini{font-family:"JetBrains Mono",monospace;font-size:.56rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 .25rem;display:block}
+ #p-portal .mini,#p-accounts .mini{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 .25rem;display:block}
  #p-accounts .irow{align-items:center}
- #p-accounts .role-admin{font-family:"JetBrains Mono",monospace;font-size:.54rem;letter-spacing:.14em;text-transform:uppercase;background:var(--ink);color:#fff;padding:.18rem .45rem;flex:none}
+ #p-accounts .role-admin{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;background:var(--ink);color:#fff;padding:.18rem .45rem;flex:none}
  /* ---- Insights dashboard ---- */
  #p-insights .ins-liverow{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:rgba(23,24,27,.25);border:1px solid rgba(23,24,27,.25)}
  @media(max-width:820px){#p-insights .ins-liverow{grid-template-columns:repeat(2,1fr)}}
  #p-insights .ins-live{background:var(--card);padding:1rem 1.1rem}
  #p-insights .ins-live.on{background:var(--ink)}
  #p-insights .ins-live b{display:block;font-family:"Playfair Display",serif;font-size:2.1rem;font-weight:600;line-height:1}
- #p-insights .ins-live span{font-family:"JetBrains Mono",monospace;font-size:.54rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);display:block;margin-top:.35rem}
+ #p-insights .ins-live span{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:block;margin-top:.35rem}
  #p-insights .ins-live.on b,#p-insights .ins-live.on span{color:#fff}
  #p-insights .ins-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:rgba(23,24,27,.2);border:1px solid rgba(23,24,27,.2)}
  @media(max-width:820px){#p-insights .ins-stats{grid-template-columns:repeat(2,1fr)}}
  #p-insights .ins-stat{background:#fff;padding:.85rem 1rem}
  #p-insights .ins-stat b{display:block;font-family:"Playfair Display",serif;font-size:1.6rem;font-weight:600;line-height:1.1}
- #p-insights .ins-stat span{font-family:"JetBrains Mono",monospace;font-size:.52rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+ #p-insights .ins-stat span{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
  #p-insights .ins-bar{display:flex;align-items:center;gap:.6rem;padding:.28rem 0;font-size:.78rem}
  #p-insights .ins-bar .l{width:9rem;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#3c3e44}
  #p-insights .ins-bar .track{flex:1;height:9px;border:1px solid rgba(23,24,27,.25);background:#fff}
  #p-insights .ins-bar .fill{display:block;height:100%;background:var(--ink)}
- #p-insights .ins-bar .n{font-family:"JetBrains Mono",monospace;font-size:.66rem;color:var(--ink);width:2.4rem;text-align:right;flex:none}
+ #p-insights .ins-bar .n{font-family:"JetBrains Mono",monospace;font-size:.8rem;color:var(--ink);width:2.4rem;text-align:right;flex:none}
  #p-insights .ins-spark{display:flex;align-items:flex-end;gap:.5rem;height:64px;padding-top:.4rem}
  #p-insights .ins-spark .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:.3rem}
  #p-insights .ins-spark .col>span{width:100%;max-width:34px;background:var(--ink);display:block}
- #p-insights .ins-spark .col em{font-family:"JetBrains Mono",monospace;font-size:.5rem;color:var(--muted);font-style:normal}
+ #p-insights .ins-spark .col em{font-family:"JetBrains Mono",monospace;font-size:.76rem;color:var(--muted);font-style:normal}
  #p-insights .ins-scroll{max-height:20rem;overflow:auto}
- #p-insights .pd-act .b{font-family:"JetBrains Mono",monospace;font-size:.54rem;border:1px solid var(--ink);padding:.08rem .4rem;flex:none;text-transform:uppercase}
+ #p-insights .pd-act .b{font-family:"JetBrains Mono",monospace;font-size:.76rem;border:1px solid var(--ink);padding:.08rem .4rem;flex:none;text-transform:uppercase}
  #p-insights .pd-act .b.s{background:var(--ink);color:#fff}
  /* privileges panel — blueprint card, portal-style tick boxes */
  #p-accounts .priv-card{position:relative;margin:-.2rem 0 1.1rem;padding:.9rem 1rem;border:1px solid rgba(23,24,27,.3);border-left:3px solid var(--ink);background:var(--card)}
  #p-accounts .priv-row{display:flex;align-items:center;gap:1.1rem;flex-wrap:wrap;padding:.45rem 0;border-top:1px dotted rgba(23,24,27,.18)}
  #p-accounts .priv-row:first-of-type{border-top:none}
- #p-accounts .priv-area{font-family:"JetBrains Mono",monospace;font-size:.56rem;letter-spacing:.2em;text-transform:uppercase;color:var(--soft);width:8rem;flex:none}
+ #p-accounts .priv-area{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--soft);width:8rem;flex:none}
  #p-accounts .priv-opt{display:inline-flex;align-items:center;gap:.45rem;font-family:"Inter",sans-serif;font-size:.82rem;letter-spacing:0;text-transform:none;color:var(--ink);cursor:pointer;margin:0}
  /* checkboxes need ID-level specificity to beat the scoped "#p-accounts input{background:#fff}" rule */
  #p-accounts input[type=checkbox]{width:15px;height:15px;padding:0;border:1px solid var(--ink);background:#fff}
@@ -223,7 +220,7 @@
  /* ---- manual / handbook ---- */
  .man{max-width:52rem;line-height:1.7}
  .man .toc{border:1px solid var(--ink);background:var(--card);padding:1.1rem 1.3rem;margin:0 0 2rem}
- .man .toc p{font-family:"JetBrains Mono",monospace;font-size:.58rem;letter-spacing:.24em;text-transform:uppercase;color:var(--soft);margin:0 0 .7rem}
+ .man .toc p{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--soft);margin:0 0 .7rem}
  .man .toc ol{margin:0;padding-left:1.3rem;columns:2;column-gap:2rem}
  @media(max-width:640px){.man .toc ol{columns:1}}
  .man .toc a{color:var(--ink);text-decoration:none;font-size:.9rem;line-height:2}
@@ -231,9 +228,9 @@
  .man section{border-top:1px solid var(--line);padding-top:1.7rem;margin-top:2.2rem;scroll-margin-top:70px}
  .man section:first-of-type{border-top:none;margin-top:0;padding-top:0}
  .man h3{font-family:"Playfair Display",serif;font-size:1.5rem;font-weight:600;margin:0 0 .3rem;display:flex;align-items:baseline;gap:.7rem}
- .man h3 .n{font-family:"JetBrains Mono",monospace;font-size:.7rem;letter-spacing:.1em;color:var(--soft);flex:none}
+ .man h3 .n{font-family:"JetBrains Mono",monospace;font-size:.82rem;letter-spacing:.1em;color:var(--soft);flex:none}
  .man h3 em{font-style:italic;font-weight:500}
- .man h4{font-family:"JetBrains Mono",monospace;font-size:.64rem;font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:var(--ink);margin:1.5rem 0 .5rem}
+ .man h4{font-family:"JetBrains Mono",monospace;font-size:.8rem;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);margin:1.5rem 0 .5rem}
  .man p{margin:.5rem 0;color:#3c3e44}
  .man ol,.man ul{margin:.5rem 0 .9rem;padding-left:1.3rem;color:#3c3e44}
  .man li{margin:.35rem 0}
@@ -244,19 +241,23 @@
  .man .box{border:1px solid var(--line);border-left:3px solid var(--ink);background:var(--card);padding:.85rem 1.05rem;margin:1rem 0;font-size:.9rem}
  .man .box.tip{border-left-color:#2b6b3c}
  .man .box.warn{border-left-color:#8a2b2b}
- .man .box .h{font-family:"JetBrains Mono",monospace;font-size:.56rem;letter-spacing:.2em;text-transform:uppercase;color:var(--soft);display:block;margin-bottom:.3rem}
- .man .top{font-family:"JetBrains Mono",monospace;font-size:.56rem;letter-spacing:.16em;text-transform:uppercase;color:var(--soft);text-decoration:none;float:right;margin-top:.4rem}
+ .man .box .h{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.1em;text-transform:uppercase;color:var(--soft);display:block;margin-bottom:.3rem}
+ .man .top{font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);text-decoration:none;float:right;margin-top:.4rem}
  .man .top:hover{color:var(--ink)}
  .man table{width:100%;border-collapse:collapse;margin:.8rem 0;font-size:.86rem}
- .man th{text-align:left;font-family:"JetBrains Mono",monospace;font-size:.56rem;letter-spacing:.16em;text-transform:uppercase;color:var(--soft);font-weight:500;border-bottom:1px solid var(--ink);padding:.45rem .5rem}
+ .man th{text-align:left;font-family:"JetBrains Mono",monospace;font-size:.76rem;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);font-weight:500;border-bottom:1px solid var(--ink);padding:.45rem .5rem}
  .man td{border-bottom:1px dotted var(--line);padding:.55rem .5rem;color:#3c3e44;vertical-align:top}
+ header.bar .btn,header.bar label.btn{display:inline-flex;align-items:center;height:38px;margin:0}
+ .pd-status{margin:.7rem 0 1rem;line-height:1.5}
+ .sub{text-transform:none!important;letter-spacing:0!important;font-size:.95rem!important;font-family:"Inter",sans-serif!important}
 </style>
-<link rel="stylesheet" href="elevate.css">
+<link rel="stylesheet" href="vendor/fonts.css"><link rel="stylesheet" href="elevate.css">
+<meta name="robots" content="noindex">
 <script src="dialog.js"></script>
+<script src="stream.js"></script>
 <script src="ambient.js" defer></script>
 </head>
 <body class="e-page">
-<canvas id="gridfx" style="position:fixed;inset:0;z-index:0;width:100%;height:100%;pointer-events:none"></canvas>
 
 <div id="cmsGate" hidden>
   <div class="cg-card">
@@ -277,24 +278,21 @@
   <a class="logo" href="index.html">ELEVÉ</a>
   <span class="sect">— Content Manager</span>
   <div class="right">
-    <span class="sect" id="staffWho" style="display:none;letter-spacing:.14em"></span>
+    <span class="sect" id="staffWho" style="display:none;letter-spacing:.06em"></span>
     <span class="save" id="save">Applied ✓</span>
-    <a class="btn" href="index.html" target="_blank">Home ↗</a>
-    <a class="btn" href="gallery.html" target="_blank">Gallery ↗</a>
-    <a class="btn" href="materials.html" target="_blank">Materials ↗</a>
-    <a class="btn" href="portal.html" target="_blank">Portal ↗</a>
+    <a class="btn" href="index.html" target="_blank" rel="noopener">View site</a>
     <button class="btn" id="exp">Export</button>
     <label class="btn" for="imp">Import<input type="file" id="imp" accept="application/json"></label>
-    <button class="btn" id="rst">Reset</button>
-    <button class="btn" id="publish">Publish live</button>
-    <button class="btn solid" id="apply">Apply changes</button>
+    <button class="btn" id="rst">Discard edits</button>
+    <button class="btn" id="apply">Apply changes</button>
+    <button class="btn solid" id="publish">Publish live</button>
     <button class="btn" id="staffOut" style="display:none" title="Sign out of the studio CMS">Sign out</button>
   </div>
 </header>
 <div class="layout">
   <aside class="side" id="side"><p class="navlbl">Sections</p></aside>
   <main>
-    <p class="note">Pick a section on the left, edit its text and photos, then press <b>Apply changes</b>. Edits save to this browser and appear on the site. Use <b>Export</b> for a backup you can re-import or hand to a developer.</p>
+    <p class="note">Pick a section on the left, edit its text and photos, then press <b>Publish live</b> to put them on the site. <b>Apply changes</b> keeps them in this browser only, so you can preview the pages first. <b>Export</b> saves a backup file.</p>
     <div id="panels"></div>
   </main>
 </div>
@@ -455,7 +453,7 @@ window.__manualHTML = `
     <p>So you can make an editor who may <i>also</i> reply to clients but never edit their portals, or a designer who can only <i>view</i> and reply but not reset anything, or give someone read-only sight of Accounts. Ticks override the role's defaults; changing the role resets the ticks to that role's defaults. Admins are always full-access and can't be limited.</p>
     <h4>Master password &amp; account rules</h4>
     <ul>
-      <li>The studio <b>master password</b> (default <code>eleve-admin</code>) is an admin fallback used from the gate. <b>Change it before going live.</b></li>
+      <li>The studio <b>master password</b> (the <code>ADMIN_PASSWORD</code> setting) is an admin fallback used from the gate. <b>Change it before going live.</b></li>
       <li>Public registration is <b>closed</b> — accounts come only from the Accounts desk. Sole exception: a fresh, empty server accepts its very first sign-up as the admin (bootstrap).</li>
       <li>Passwords are salted + scrypt-hashed, never stored in plain text, and compared in constant time.</li>
       <li>Changing an account's password (or deleting it) <b>signs that person out everywhere, instantly.</b></li>
@@ -500,17 +498,30 @@ node server.js</div>Tell me and I'll bake these into your launcher / deploy conf
 </div>`;
 </script>
 <script src="materials-data.js"></script>
+<script src="projects-data.js"></script>
 <script>
 (function(){
   "use strict";
   var KEY="eleve_cms";
-  var d; try{ d=JSON.parse(localStorage.getItem(KEY)||"{}"); }catch(e){ d={}; }
+  var base=/^https?:$/.test(location.protocol)?"":"http://localhost:4000", local={};
+  try{ local=JSON.parse(localStorage.getItem(KEY)||"{}")||{}; }catch(e){}
+  /* Open the editor on whichever is newer: what is live, or this browser's unpublished edits. If the live
+     content can't be read, publishing stays off, so an empty editor can never overwrite the real site. */
+  fetch(base+"/api/content",{cache:"no-store"}).then(function(r){ if(!r.ok) throw 0; return r.json(); })
+    .then(function(j){ var live=(j&&j.content)||{}; start((+local.__ts||0)>(+live.__ts||0)?local:live,true); })
+    .catch(function(){ start(local,false); });
+  function start(d,online){
+  window.__cmsData=function(){ return d; }; window.__cmsOnline=online;
   d.text=d.text||{}; d.img=d.img||{}; d.gallery=d.gallery||{}; d.galleryAdd=d.galleryAdd||[]; d.galleryDel=d.galleryDel||[]; d.materials=d.materials||{}; d.materialsCat=d.materialsCat||{}; d.materialsDel=d.materialsDel||{}; d.materialsCatDel=d.materialsCatDel||{}; d.materialsAdd=d.materialsAdd||{}; d.materialsBooks=d.materialsBooks||[];
   var saveEl=document.getElementById("save"), t0, dirty=false;
+  window.__cmsPublished=function(ts){ d.__ts=ts; dirty=false; try{ localStorage.setItem(KEY,JSON.stringify(d)); }catch(e){ try{ localStorage.removeItem(KEY); }catch(x){} } saveEl.textContent="Published"; saveEl.classList.add("on"); };
   function markDirty(){ dirty=true; saveEl.textContent="Unsaved — press Apply"; saveEl.classList.add("on"); }
   /* __ts stamps every save so the public pages / this editor never let older
      server content overwrite newer local edits (see cms.js + the load pull below). */
-  function apply(){ d.__ts=Date.now(); localStorage.setItem(KEY,JSON.stringify(d)); dirty=false; saveEl.textContent="Applied ✓"; saveEl.classList.add("on"); clearTimeout(t0); t0=setTimeout(function(){saveEl.classList.remove("on");},1600); }
+  function apply(){ d.__ts=Date.now(); var kept=true;
+    try{ localStorage.setItem(KEY,JSON.stringify(d)); }catch(e){ kept=false; try{ localStorage.removeItem(KEY); }catch(x){} } /* browsers keep about 5 MB; photos can be more */
+    if(!kept){ eleveUI.alert("These photos are too large to preview in this browser only. Press Publish live and they'll be saved on the server.",{title:"Preview not saved"}); return; }
+    dirty=false; saveEl.textContent="Applied ✓"; saveEl.classList.add("on"); clearTimeout(t0); t0=setTimeout(function(){saveEl.classList.remove("on");},1600); }
 
   var homeText=[
     ["hero_tag","Hero tagline (top)","text","Interior · Architecture · Exterior"],
@@ -526,13 +537,7 @@ node server.js</div>Tell me and I'll bake these into your launcher / deploy conf
     ["c_phone","Contact · Phone","text","+351 21 000 0000"],
     ["footer","Footer line","text","Eleve Studio. All rights reserved."]
   ];
-  var baseProjects=[
-    {n:"Aurora Penthouse",l:"Residential · Lisbon"},
-    {n:"Meridian Facade",l:"Commercial · Rotterdam"},
-    {n:"Lumen Retail",l:"Flagship · Singapore"},
-    {n:"Skyline Terrace",l:"Rooftop · Barcelona"},
-    {n:"Atelier Office",l:"Workplace · Berlin"}
-  ];
+  var baseProjects=window.__PROJECTS.map(function(p){ return {n:p.name,l:p.loc}; });
 
   function fileToImg(file,cb){
     var r=new FileReader();
@@ -841,12 +846,14 @@ node server.js</div>Tell me and I'll bake these into your launcher / deploy conf
   document.getElementById("apply").addEventListener("click",apply);
   window.addEventListener("beforeunload",function(e){ if(dirty){ e.preventDefault(); e.returnValue=""; } });
   document.getElementById("exp").addEventListener("click",function(){ var blob=new Blob([JSON.stringify(d,null,2)],{type:"application/json"}); var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="eleve-content.json"; a.click(); });
-  document.getElementById("imp").addEventListener("change",function(e){ var f=e.target.files[0]; if(!f)return; var r=new FileReader(); r.onload=function(){ try{ localStorage.setItem(KEY,r.result); location.reload(); }catch(err){ eleveUI.alert("This file could not be imported.",{title:"Import"}); } }; r.readAsText(f); });
+  document.getElementById("imp").addEventListener("change",function(e){ var f=e.target.files[0]; if(!f)return; var r=new FileReader(); r.onload=function(){ try{ var inc=JSON.parse(r.result); if(!inc||typeof inc!=="object"||Array.isArray(inc)) throw 0; inc.__ts=Date.now(); localStorage.setItem(KEY,JSON.stringify(inc)); dirty=false; location.reload(); }catch(err){ eleveUI.alert("This file could not be imported.",{title:"Import"}); } }; r.readAsText(f); });
   document.getElementById("rst").addEventListener("click",function(){
-    eleveUI.confirm("Reset all content back to the original site? Your edits in this browser will be removed.",{title:"Reset content",ok:"Reset"}).then(function(ok){
-      if(ok){ localStorage.removeItem(KEY); location.reload(); }
+    eleveUI.confirm("Discard the edits in this browser and go back to what is live on the site? Nothing on the live site changes.",{title:"Discard edits",ok:"Discard"}).then(function(ok){
+      if(ok){ localStorage.removeItem(KEY); dirty=false; location.reload(); }
     });
   });
+  if(window.__staffRole) window.__applyStaffRole(); /* sign-in may finish before the content arrives */
+  }
 })();
 </script>
 <script>
@@ -856,16 +863,6 @@ node server.js</div>Tell me and I'll bake these into your launcher / deploy conf
   /* CMS admin session lives under its OWN key — signing into the portal as a
      client in the same browser must never overwrite the studio's admin token. */
   var KEY="eleve_cms", TK="eleve_admin_token";
-  // On load: pull live content from server into localStorage, refresh once so the editor shows it.
-  // But keep local if it is NEWER than the server (unpublished "Apply" edits must not be reverted).
-  fetch(base+"/api/content",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(j){
-    if(j&&j.content){
-      var srvTs=+j.content.__ts||0, localTs=0;
-      try{ localTs=+(JSON.parse(localStorage.getItem(KEY)||"{}").__ts)||0; }catch(e){}
-      var inc=JSON.stringify(j.content);
-      if(srvTs>=localTs && inc!==(localStorage.getItem(KEY)||"{}") && !sessionStorage.getItem("cms_srv")){ sessionStorage.setItem("cms_srv","1"); localStorage.setItem(KEY,inc); location.reload(); }
-    }
-  }).catch(function(){});
   function login(cb){
     var t=localStorage.getItem(TK); if(t) return cb(t);
     /* one shared staff sign-in (defined by the desk script below): account with a role, or master password */
@@ -876,13 +873,14 @@ node server.js</div>Tell me and I'll bake these into your launcher / deploy conf
   var btn=document.getElementById("publish");
   if(btn) btn.addEventListener("click",function(){
     login(function(tok){
-      var content; try{ content=JSON.parse(localStorage.getItem(KEY)||"{}"); }catch(e){ content={}; }
-      /* stamp publish time (newest wins everywhere) and mirror locally so this browser matches the server */
-      content.__ts=Date.now(); try{ localStorage.setItem(KEY,JSON.stringify(content)); }catch(e){}
+      if(!window.__cmsData||!window.__cmsOnline){ eleveUI.alert("The live content couldn't be loaded, so publishing is off to protect it. Check the connection and reload this page.",{title:"Publish live"}); return; }
+      /* publish exactly what the editor shows, including edits that were never "applied" */
+      var content=window.__cmsData(); content.__ts=Date.now(); btn.disabled=true;
       fetch(base+"/api/content",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+tok},body:JSON.stringify({content:content})})
-        .then(function(r){ if(r.status===401){ localStorage.removeItem(TK); throw {expired:true}; } return r.ok?r.json():Promise.reject(); })
-        .then(function(){ eleveUI.alert("Published live ✓ — visitors on any device now see these edits.",{title:"Published"}); })
-        .catch(function(e){ if(e&&e.expired) eleveUI.alert("Session expired — click Publish live again to log in.",{title:"Publish live"}); else eleveUI.alert("Publish failed — is the server running? (cd server && npm start)",{title:"Publish live"}); });
+        .then(function(r){ if(r.status===401){ localStorage.removeItem(TK); throw {expired:true}; } return r.json().catch(function(){ return {}; }).then(function(j){ if(!r.ok) throw j; return j; }); })
+        .then(function(){ window.__cmsPublished(content.__ts); eleveUI.alert("Published live ✓ — visitors on any device now see these edits.",{title:"Published"}); })
+        .catch(function(e){ if(e&&e.expired) eleveUI.alert("Session expired — click Publish live again to log in.",{title:"Publish live"}); else eleveUI.alert((e&&e.error)||"Nothing was published because the server couldn't be reached.",{title:"Publish live"}); })
+        .then(function(){ btn.disabled=false; });
     });
   });
 })();
@@ -898,18 +896,13 @@ node server.js</div>Tell me and I'll bake these into your launcher / deploy conf
    server (port 4000 in dev, or 80/443 in production), otherwise reach the
    local backend explicitly — so opening the file directly or via another
    dev-server port still connects. */
-var base=(function(){
-  if(location.protocol==="file:") return "http://localhost:4000";
-  var p=location.port;
-  if(p==="4000"||p===""||p==="80"||p==="443") return "";
-  return "http://localhost:4000";
-})();
+var base=/^https?:$/.test(location.protocol)?"":"http://localhost:4000";
 var TK="eleve_admin_token"; /* separate from the portal's client token — the two sessions never clobber each other */
 function tok(){ try{return localStorage.getItem(TK);}catch(e){return null;} }
 /* does the signed-in staffer hold a privilege? (admins always do) */
 function canDo(area,k){ if(window.__staffRole==="admin") return true; var c=window.__staffCan; return !!(c&&c[area]&&c[area][k]); }
 /* value → CSS background: photos (data:/http/path) render as cover images, anything else as a gradient */
-function swCSS(v){ v=String(v==null?"":v).replace(/["<>]/g,"");
+function swCSS(v){ v=String(v==null?"":v).replace(/["'<>\\;]/g,"");
   return /^(data:image|https?:|blob:|\.{0,2}\/)/i.test(v) ? "background:#e8eaee url('"+v+"') center/cover no-repeat" : "background:"+v; }
 function fileToData(file,cb){ var r=new FileReader();
   r.onload=function(){ var im=new Image(); im.onload=function(){
@@ -1002,7 +995,7 @@ function A(path,method,body,retried){
 }
 function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 function nid(){ return "x"+Math.random().toString(36).slice(2,10); }
-function d2i(t){ if(!t) return ""; var d=new Date(t); return d.toISOString().slice(0,10); }
+function d2i(t){ var d=new Date(t); if(!t||isNaN(d)) return ""; return d.toISOString().slice(0,10); }
 function i2d(v){ return v? new Date(v+"T12:00:00").getTime() : Date.now(); }
 /* tiny DOM helpers — shared by the Client Portals desk AND the Accounts desk */
 function el(html){ var d=document.createElement("div"); d.innerHTML=html; return d.firstElementChild; }
@@ -1026,7 +1019,7 @@ window.__portalDesk=function(host){
     var re=(D.reactions||{})[id], cs=((D.comments||{})[id]||[]).length, out=[];
     if(re&&re.like===true) out.push("♥"); if(re&&re.like===false) out.push("✕");
     if(cs) out.push("✎"+cs); if(extra) out.push(extra);
-    return '<span class="mono" style="font-size:.72rem;letter-spacing:.04em;display:block;padding:.55rem 0;color:var(--ink);white-space:nowrap">'+(out.join(" ")||'<span style="color:var(--line)">—</span>')+'</span>';
+    return '<span class="mono" style="font-size:.82rem;letter-spacing:.04em;display:block;padding:.55rem 0;color:var(--ink);white-space:nowrap">'+(out.join(" ")||'<span style="color:var(--line)">—</span>')+'</span>';
   }
   function grabDrafts(){ /* keep reply drafts alive across live re-renders */
     var out={t:[],i:[],foc:null};
@@ -1103,8 +1096,8 @@ window.__portalDesk=function(host){
   function status(email){
     document.getElementById("pdStatus").textContent=(email||cur.uid)+"  ·  isolated DB: portals/"+cur.uid+".json  ·  live ●  ·  updated "+new Date(cur.doc.updatedAt).toLocaleString();
   }
-  function openClient(uid){
-    if(!uid) return;
+  function openClient(uid,sec){
+    if(!uid) return; if(sec) cur.sec=sec;
     A("/admin/portal/"+uid).then(function(j){
       cur.uid=uid; cur.doc=j.portal; cur.email=j.client.email; cur.sec=cur.sec||"project"; cur.room=0; cur.rroom=0; cur.thread=0;
       feedOpen={}; /* threads start collapsed for each client */
@@ -1197,8 +1190,7 @@ window.__portalDesk=function(host){
   function live(uid){
     if(!window.EventSource||!tok()) return;
     try{ if(esrc) esrc.close(); }catch(e){}
-    esrc=new EventSource(base+"/api/admin/portal/"+uid+"/events?t="+encodeURIComponent(tok()));
-    esrc.onmessage=function(ev){
+    esrc=eleveStream(base,"/api/admin/portal/"+uid+"/events",tok,function(ev){
       var d=null; try{ d=JSON.parse(ev.data); }catch(e){}
       if(uid!==cur.uid||!cur.doc) return;
       if(d&&d.updatedAt===cur.doc.updatedAt) return; /* our own save echoing back */
@@ -1225,7 +1217,7 @@ window.__portalDesk=function(host){
         else if(nRx(cur.doc)!==nRx(prev)) eleveUI.toast("New reaction from the client");
         loadClients();
       }).catch(function(){});
-    };
+    });
   }
   function pills(){
     var D=cur.doc;
@@ -1241,7 +1233,8 @@ window.__portalDesk=function(host){
       return '<button class="pd-pill'+(cur.sec===s[0]?" on":"")+'" data-s="'+s[0]+'">'+s[1]+badge(s[0])+'</button>';
     }).join("");
     document.querySelectorAll("#pdPills .pd-pill").forEach(function(b){
-      b.addEventListener("click",function(){ cur.sec=b.getAttribute("data-s"); pills(); editor(); });
+      b.addEventListener("click",function(){ var go=function(){ cur.sec=b.getAttribute("data-s"); pills(); editor(); };
+        if(deskDirty) eleveUI.confirm("You have unsaved changes in this section. Leave without saving?",{title:"Unsaved changes",ok:"Leave"}).then(function(ok){ if(ok) openClient(cur.uid,b.getAttribute("data-s")); }); else go(); });
     });
   }
   function saveBtn(sec,get){
@@ -1250,8 +1243,8 @@ window.__portalDesk=function(host){
     w.innerHTML='<button class="btn solid" id="pdDoSave">Save '+sec+' → client</button> <span class="pd-status" id="pdSaved"></span>';
     document.getElementById("pdDoSave").addEventListener("click",function(){
       A("/admin/portal/"+cur.uid,"PUT",{section:sec,data:get()}).then(function(j){
-        cur.doc.updatedAt=j.updatedAt;
-        document.getElementById("pdSaved").textContent="Saved "+new Date().toLocaleTimeString();
+        cur.doc.updatedAt=j.updatedAt; if(j.data!==undefined){ cur.doc[sec]=j.data; editor(); } deskDirty=false; /* show what was really stored, client decisions included */
+        var sv=document.getElementById("pdSaved"); if(sv) sv.textContent="Saved "+new Date().toLocaleTimeString();
         eleveUI.toast("Published to the client ✓"); loadClients();
       }).catch(function(x){ eleveUI.alert((x&&x.error)||"Save failed.",{title:"Master control"}); });
     });
@@ -1344,7 +1337,7 @@ window.__portalDesk=function(host){
       bar.appendChild(addR); ed.appendChild(bar);
       if(rooms.length){
         var r=rooms[Math.min(cur.room,rooms.length-1)];
-        var head=el('<div class="grp"><div class="gh"><span>Room</span><button class="del" style="border:1px solid var(--line);background:none;cursor:pointer;font-size:.62rem;padding:.3rem .5rem">Delete room</button></div><span class="mini">Room name</span>'+inp(r.name)+'</div>');
+        var head=el('<div class="grp"><div class="gh"><span>Room</span><button class="del" style="border:1px solid var(--line);background:none;cursor:pointer;font-size:.76rem;padding:.3rem .5rem">Delete room</button></div><span class="mini">Room name</span>'+inp(r.name)+'</div>');
         head.querySelector("input").addEventListener("input",function(e){ r.name=e.target.value; });
         head.querySelector(".del").addEventListener("click",function(){ rooms.splice(cur.room,1); cur.room=0; editor(); });
         ed.appendChild(head);
@@ -1371,7 +1364,7 @@ window.__portalDesk=function(host){
       bar2.appendChild(addR2); ed.appendChild(bar2);
       if(rr.length){
         var r2=rr[Math.min(cur.rroom,rr.length-1)];
-        var head2=el('<div class="grp"><div class="gh"><span>Room · client approved: '+esc(r2.approved||"—")+'</span><button class="del" style="border:1px solid var(--line);background:none;cursor:pointer;font-size:.62rem;padding:.3rem .5rem">Delete room</button></div><span class="mini">Room name</span>'+inp(r2.name)+'</div>');
+        var head2=el('<div class="grp"><div class="gh"><span>Room · client approved: '+esc(r2.approved||"—")+'</span><button class="del" style="border:1px solid var(--line);background:none;cursor:pointer;font-size:.76rem;padding:.3rem .5rem">Delete room</button></div><span class="mini">Room name</span>'+inp(r2.name)+'</div>');
         head2.querySelector("input").addEventListener("input",function(e){ r2.name=e.target.value; });
         head2.querySelector(".del").addEventListener("click",function(){ rr.splice(cur.rroom,1); cur.rroom=0; editor(); });
         ed.appendChild(head2);
@@ -1395,7 +1388,7 @@ window.__portalDesk=function(host){
         ["Room / scope","0.9fr",function(it){return inp(it.room);}],
         ["Due","0.9fr",function(it){return inp(d2i(it.due),"","date");}],
         ["Status","0.9fr",function(it){return selHtml(it.status,[["pending","Pending"],["approved","Approved"],["changes","Changes requested"]]);}],
-        ["Client note","1.1fr",function(it){return '<span class="mono" style="font-size:.66rem;color:var(--soft);display:block;padding:.55rem 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(it.note||"")+'">'+esc(it.note||"—")+'</span>';}]
+        ["Client note","1.1fr",function(it){return '<span class="mono" style="font-size:.8rem;color:var(--soft);display:block;padding:.55rem 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(it.note||"")+'">'+esc(it.note||"—")+'</span>';}]
       ],function(){return {id:nid(),title:"New approval",room:"",due:Date.now()+5*86400000,status:"pending"};},
       function(v,it){ it.title=v[0]; it.room=v[1]; it.due=i2d(v[2]); it.status=v[3]; });
       saveBtn("approvals",function(){ return D.approvals; });
@@ -1519,7 +1512,7 @@ window.__portalDesk=function(host){
     host.innerHTML='<div class="grp"><div class="gh"><span>Client portals</span></div>'+
       '<p class="hint" style="margin:0 0 .9rem">'+esc(msg)+'</p>'+
       '<button class="btn solid" id="pdRetry">'+(authish?"Sign in as admin":"Try again")+'</button>'+
-      (authish?'<p class="hint" style="margin-top:.6rem">The admin password is the studio master password (default: eleve-admin) — not a portal account password.</p>':"")+
+      (authish?'<p class="hint" style="margin-top:.6rem">The admin password is the studio master password — not a portal account password.</p>':"")+
       '</div>';
     host.querySelector("#pdRetry").addEventListener("click",function(){ window.__portalDesk(host); });
   });
@@ -1541,7 +1534,7 @@ window.__accountsDesk=function(host){
       host.innerHTML='<div class="grp"><div class="gh"><span>Accounts</span></div>'+
         '<p class="hint" style="margin:0 0 .9rem">'+esc(msg)+'</p>'+
         '<button class="btn solid" id="accRetry">'+(authish?"Sign in as admin":"Try again")+'</button>'+
-        (authish?'<p class="hint" style="margin-top:.6rem">The admin password is the studio master password (default: eleve-admin) — not a portal account password.</p>':"")+
+        (authish?'<p class="hint" style="margin-top:.6rem">The admin password is the studio master password — not a portal account password.</p>':"")+
         '</div>';
       host.querySelector("#accRetry").addEventListener("click",function(){
         host.innerHTML='<p class="hint">One moment…</p>'; load();
@@ -1555,7 +1548,7 @@ window.__accountsDesk=function(host){
       '<div class="grp"><div class="gh"><span>Create an account</span></div>'+
         '<div class="irow" style="grid-template-columns:1.6fr 1.2fr .9fr auto;border-bottom:none;margin:0;padding:0">'+
           '<div><span class="mini">Email</span><input type="text" id="accEmail" placeholder="client@email.com"></div>'+
-          '<div><span class="mini">Password — 6+ chars</span><input type="text" id="accPass" placeholder="••••••"></div>'+
+          '<div><span class="mini">Password — 10+ characters</span><input type="text" id="accPass" placeholder="••••••"></div>'+
           '<div><span class="mini">Role</span>'+selHtml("user",ROLES).replace("<select>",'<select id="accRole">')+'</div>'+
           '<button class="btn solid" id="accGo" style="height:34px">Create</button>'+
         '</div>'+
@@ -1567,7 +1560,7 @@ window.__accountsDesk=function(host){
       var row=el('<div class="irow" style="grid-template-columns:1.6fr .9fr 1.1fr auto auto auto">'+
         '<div><span class="mini">Email</span>'+inp(u.email)+'</div>'+
         '<div><span class="mini">Role</span>'+selHtml(u.role,ROLES)+'</div>'+
-        '<div><span class="mini">Created · activity</span><span class="mono" style="font-size:.66rem;color:var(--soft);display:block;padding:.55rem 0">'+fmtD(u.createdAt)+(u.project?(" · "+esc(u.project)):" · no project")+(u.msgs?(" · "+u.msgs+" msgs"):"")+'</span></div>'+
+        '<div><span class="mini">Created · activity</span><span class="mono" style="font-size:.8rem;color:var(--soft);display:block;padding:.55rem 0">'+fmtD(u.createdAt)+(u.project?(" · "+esc(u.project)):" · no project")+(u.msgs?(" · "+u.msgs+" msgs"):"")+'</span></div>'+
         (canEdit?'<button class="btn" data-a="save" title="Save email, role &amp; privileges">Save</button>'+
                  '<button class="btn" data-a="pass" title="Set a new password">Password</button>':"")+
         (canDel?'<button class="del" data-a="del" title="Delete this account">✕</button>':"")+
@@ -1614,9 +1607,9 @@ window.__accountsDesk=function(host){
       });
       var bp=row.querySelector('[data-a=pass]');
       if(bp) bp.addEventListener("click",function(){
-        eleveUI.prompt("New password for "+u.email+" (6+ characters)",{title:"Set password",type:"password",ok:"Save password"}).then(function(pw){
+        eleveUI.prompt("New password for "+u.email+" (10+ characters)",{title:"Set password",type:"password",ok:"Save password"}).then(function(pw){
           if(pw==null||pw==="") return;
-          if(pw.length<6) return eleveUI.alert("Password must be at least 6 characters.",{title:"Set password"});
+          if(pw.length<10) return eleveUI.alert("Password must be at least 10 characters.",{title:"Set password"});
           A("/admin/users/"+u.id,"PUT",{password:pw}).then(function(){ eleveUI.toast("Password updated ✓ — their old sessions are signed out"); })
           .catch(function(x){ eleveUI.alert((x&&x.error)||"Could not update.",{title:"Set password"}); });
         });
@@ -1634,7 +1627,7 @@ window.__accountsDesk=function(host){
     if(goBtn) goBtn.addEventListener("click",function(){
       var em=host.querySelector("#accEmail").value.trim(), pw=host.querySelector("#accPass").value, rl=host.querySelector("#accRole").value;
       if(!/.+@.+\..+/.test(em)) return eleveUI.alert("Enter a valid email address.",{title:"Create account"});
-      if(!pw||pw.length<6) return eleveUI.alert("Password must be at least 6 characters.",{title:"Create account"});
+      if(!pw||pw.length<10) return eleveUI.alert("Password must be at least 10 characters.",{title:"Create account"});
       A("/admin/users","POST",{email:em,password:pw,role:rl}).then(function(){
         eleveUI.toast("Account created ✓"); changed(); load();
       }).catch(function(x){ eleveUI.alert((x&&x.error)||"Could not create the account.",{title:"Create account"}); });
@@ -1664,7 +1657,7 @@ window.__insightsDesk=function(host){
     var dmax=days.reduce(function(m,d){return Math.max(m,AN.perDay[d]);},1);
     var spark=days.length? '<div class="ins-spark">'+days.map(function(d){ var h=Math.max(4,Math.round(AN.perDay[d]/dmax*46)); return '<span class="col" title="'+d+' · '+AN.perDay[d]+'"><span style="height:'+h+'px"></span><em>'+d.slice(5)+'</em></span>'; }).join("")+'</div>' : '<p class="hint" style="margin:0">No visits recorded in the last 7 days yet.</p>';
     var actHtml=(j.activity||[]).length? j.activity.map(function(a){
-      return '<div class="pd-act"><span class="t" style="width:8.5rem">'+fmtT(a.t)+'</span><span class="b'+(a.by==="studio"?" s":"")+'">'+esc(a.by)+'</span><span style="flex:1">'+(a.who?('<b>'+esc(a.who)+'</b> — '):"")+esc(a.text)+'</span><span class="mono" style="font-size:.56rem;color:var(--muted)">'+esc(a.client||"")+'</span></div>';
+      return '<div class="pd-act"><span class="t" style="width:8.5rem">'+fmtT(a.t)+'</span><span class="b'+(a.by==="studio"?" s":"")+'">'+esc(a.by)+'</span><span style="flex:1">'+(a.who?('<b>'+esc(a.who)+'</b> — '):"")+esc(a.text)+'</span><span class="mono" style="font-size:.76rem;color:var(--muted)">'+esc(a.client||"")+'</span></div>';
     }).join("") : '<p class="hint" style="margin:0">No client activity yet.</p>';
     var evHtml=(j.events||[]).length? j.events.map(function(e){
       return '<div class="pd-act"><span class="t" style="width:8.5rem">'+fmtT(e.t)+'</span><span>'+evText(e)+'</span></div>';
@@ -1706,14 +1699,13 @@ window.__insightsDesk=function(host){
   var es=null, loadT=null;
   function scheduleLoad(){ if(loadT) return; loadT=setTimeout(function(){ loadT=null; if(document.getElementById("p-insights").classList.contains("on")) load(); }, 500); } /* coalesce push bursts */
   function openStream(){ if(!window.EventSource||!tok()) return; try{ if(es) es.close(); }catch(e){}
-    es=new EventSource(base+"/api/admin/insights/events?t="+encodeURIComponent(tok()));
-    es.onmessage=scheduleLoad; /* server pings the instant anything changes → refetch once */
+    es=eleveStream(base,"/api/admin/insights/events",tok,scheduleLoad); /* server pings the instant anything changes → refetch once */
   }
   load(); openStream();
   clearInterval(timer); timer=setInterval(function(){ if(document.getElementById("p-insights").classList.contains("on")&&document.visibilityState==="visible") load(); },20000); /* safety-net poll if the stream drops */
 };
 })();
 </script>
-<script src="sfx.js?v=6"></script>
+<script src="sfx.js"></script>
 </body>
 </html>

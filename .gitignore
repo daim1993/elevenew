@@ -9,3 +9,7 @@ server/*.tmp
 *.log
 .DS_Store
 eleve-deploy.zip
+*.log.*
+.env
+.env.*
+!.env.example

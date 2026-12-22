@@ -29,10 +29,10 @@ Do the steps in order. Where a step says "I can do this with you", ask Claude to
 2. **New +** → **Blueprint** → select `eleve-site`. Render reads `render.yaml` automatically.
 3. When prompted for **DATABASE_URL**, paste the Neon connection string. (ADMIN_PASSWORD and SECRET are auto-generated.)
 4. **Apply/Deploy** → wait for **Live** → your site is now at `https://eleve-XXXX.onrender.com`. Open it and check the pages work. The logs should say `Postgres persistence: on`.
-5. **Create the first account immediately** — the first registered account becomes the studio admin, then signups close. In PowerShell:
+5. **Create the first account immediately** — the first registered account becomes the studio admin, then signups close. `setupKey` is the `ADMIN_PASSWORD` value from Render → Environment, so nobody else can claim a new site first. In PowerShell:
 
    ```powershell
-   Invoke-RestMethod -Method Post -Uri "https://YOUR-APP.onrender.com/api/auth/register" -ContentType "application/json" -Body '{"email":"creative@sentientbyelysian.com","password":"CHOOSE-A-STRONG-PASSWORD"}'
+   Invoke-RestMethod -Method Post -Uri "https://YOUR-APP.onrender.com/api/auth/register" -ContentType "application/json" -Body '{"email":"creative@sentientbyelysian.com","password":"CHOOSE-A-STRONG-PASSWORD","setupKey":"YOUR-ADMIN_PASSWORD"}'
    ```
 
 6. CMS password: Render → your service → **Environment** → reveal `ADMIN_PASSWORD` (this is the master password `cms.html` asks for).

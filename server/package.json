@@ -1,16 +1,26 @@
 {
   "name": "eleve-server",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Elevé content API + static host",
   "type": "commonjs",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "audit": "npm audit --audit-level=moderate"
   },
   "dependencies": {
+    "compression": "^1.8.2",
     "cors": "^2.8.5",
     "express": "^4.19.2",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "pg": "^8.16.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "overrides": {
+    "qs": "^6.16.1"
   }
 }

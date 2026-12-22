@@ -16,7 +16,7 @@ Then open **http://localhost:4000** (the server hosts the whole site).
 
 - `GET  /api/content` — public; returns the published content JSON.
 - `POST /api/login` — `{ "password": "..." }` → `{ token }` (30-day signed token).
-- `POST /api/content` — requires `Authorization: Bearer <token>`; saves content to `content.json`.
+- `POST /api/content` — requires `Authorization: Bearer <token>`; checks and saves the content.
 - All other paths serve the static site (index.html, gallery.html, materials.html, builder.html, cms.html).
 
 ### Editing flow
@@ -30,8 +30,13 @@ Offline / opened from `file://` with no server running, the pages fall back to t
 ## Configuration (env vars)
 
 - `PORT` — default `4000`
-- `ADMIN_PASSWORD` — default `eleve-admin` **(change this)**
-- `SECRET` — token signing secret **(change this in production)**
+- `ADMIN_PASSWORD` — studio master password. Local default `eleve-admin`; production needs 12+ characters
+- `SECRET` — token signing secret; production needs 24+ characters
+- `DATABASE_URL` — Postgres connection string (optional; without it data lives in local JSON files)
+- `SITE_URL` — the public address, used in `sitemap.xml` and `robots.txt`
+- `ORIGINS` — extra sites allowed to call the API, comma-separated (normally empty)
+- `TRUST_PROXY` — number of proxies in front of the server (automatic on Render)
+- `SLACK_WEBHOOK` — posts enquiries and bookings to Slack (optional)
 
 ```bash
 ADMIN_PASSWORD="my-strong-pass" SECRET="a-long-random-string" npm start
@@ -39,7 +44,7 @@ ADMIN_PASSWORD="my-strong-pass" SECRET="a-long-random-string" npm start
 
 ## Production notes (next steps toward a real product)
 
-- Swap the `content.json` file store for a database (Postgres/SQLite) — the read/write functions in `server.js` are the only thing to change.
+- Set `DATABASE_URL` so data lives in Postgres rather than local JSON files.
 - Put it behind HTTPS (a reverse proxy such as Caddy/Nginx, or a host like Render/Fly/Railway).
 - Add per-user accounts + roles instead of a single admin password, and store uploaded images as files/object storage rather than base64 in JSON.
 

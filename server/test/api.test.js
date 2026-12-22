@@ -4,6 +4,8 @@ const http = require("http");
 
 process.env.DB_FILE = require("os").tmpdir()+"/eleve-test-"+Date.now()+".json";
 process.env.LOG_FILE = require("os").tmpdir()+"/eleve-test-"+Date.now()+".log";
+process.env.PORTAL_DIR = require("os").tmpdir()+"/eleve-test-portals-"+Date.now();
+process.env.FORM_LIMIT = "100";
 process.env.ADMIN_PASSWORD = "test-admin";
 process.env.SECRET = "test-secret";
 const app = require("../server.js");
@@ -14,7 +16,7 @@ test.before(async () => {
   await new Promise(r => server.listen(0, r));
   base = "http://localhost:" + server.address().port;
 });
-test.after(() => server && server.close());
+test.after(() => { server.closeAllConnections(); server.close(); });
 
 async function j(method, path, body, token){
   const res = await fetch(base+path, { method, headers: Object.assign({"Content-Type":"application/json"}, token?{Authorization:"Bearer "+token}:{}), body: body?JSON.stringify(body):undefined });
@@ -23,26 +25,26 @@ async function j(method, path, body, token){
 }
 
 test("health ok", async () => {
-  const r = await j("GET","/api/health"); // not defined in v2 -> 404 is fine; use content instead
+  assert.deepEqual((await j("GET","/healthz")).data,{ok:true}); // reveals nothing about the business
   const c = await j("GET","/api/content");
   assert.equal(c.status,200);
   assert.ok(c.data.content && typeof c.data.content==="object");
 });
 
 test("register creates first admin", async () => {
-  const r = await j("POST","/api/auth/register",{email:"a@eleve.test",password:"secret123"});
+  const r = await j("POST","/api/auth/register",{email:"a@eleve.test",password:"quiet-stone-42"});
   assert.equal(r.status,200);
   assert.ok(r.data.token);
   assert.equal(r.data.user.role,"admin");
 });
 
 test("duplicate register blocked", async () => {
-  const r = await j("POST","/api/auth/register",{email:"a@eleve.test",password:"secret123"});
+  const r = await j("POST","/api/auth/register",{email:"a@eleve.test",password:"quiet-stone-42"});
   assert.equal(r.status,403); // signups close after the first (admin) account — studio creates the rest
 });
 
 test("login + me", async () => {
-  const l = await j("POST","/api/auth/login",{email:"a@eleve.test",password:"secret123"});
+  const l = await j("POST","/api/auth/login",{email:"a@eleve.test",password:"quiet-stone-42"});
   assert.equal(l.status,200);
   const me = await j("GET","/api/me",null,l.data.token);
   assert.equal(me.status,200);
@@ -55,7 +57,7 @@ test("bad login rejected", async () => {
 });
 
 test("project CRUD + versions + share", async () => {
-  const l = await j("POST","/api/auth/login",{email:"a@eleve.test",password:"secret123"});
+  const l = await j("POST","/api/auth/login",{email:"a@eleve.test",password:"quiet-stone-42"});
   const tok=l.data.token;
   const c = await j("POST","/api/projects",{name:"Flat A",data:{floors:[1]}},tok);
   assert.equal(c.status,200); const id=c.data.id; assert.ok(id);

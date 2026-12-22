@@ -1,37 +1,17 @@
-/* Elevé — content apply + backend sync (public pages)
-   Applies published CMS content to [data-cms] / [data-cms-img], and pulls the
-   latest from the backend when reachable. Falls back to localStorage offline. */
+/* Elevé — applies published CMS content to [data-cms] and [data-cms-img].
+   content.js (sent by the server) carries what is live. A newer unpublished "Apply" made in the
+   CMS on this same browser wins, so the studio can preview edits before publishing them. */
 (function(){
-  var KEY="eleve_cms";
-  var base=(location.protocol==="http:"||location.protocol==="https:")?"":"http://localhost:4000";
-  var d; try{ d=JSON.parse(localStorage.getItem(KEY)||"{}"); }catch(e){ d={}; }
+  var live=window.__CMS_LIVE||{}, mine={};
+  try{ mine=JSON.parse(localStorage.getItem("eleve_cms")||"{}")||{}; }catch(e){}
+  var d=(+mine.__ts||0)>(+live.__ts||0)?mine:live;
   d.text=d.text||{}; d.img=d.img||{}; d.gallery=d.gallery||{};
   window.__CMS=d;
-
+  /* only plain image addresses may enter a CSS url() */
+  window.eleveImg=function(u){ return typeof u==="string" && /^(data:image\/(png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+\/=]+|(https:\/\/|\.{0,2}\/|[\w-]+\/)[^\s"'()<>\\;]+)$/.test(u) ? u : ""; };
   function apply(){
-    document.querySelectorAll("[data-cms]").forEach(function(el){ var k=el.getAttribute("data-cms"); var v=d.text[k]; if(v!=null&&v!=="") el.textContent=v; });
-    document.querySelectorAll("[data-cms-img]").forEach(function(el){ var k=el.getAttribute("data-cms-img"); var u=d.img[k]; if(u){ el.style.backgroundImage="url('"+u+"')"; el.style.backgroundSize="cover"; el.style.backgroundPosition="center"; } });
+    document.querySelectorAll("[data-cms]").forEach(function(el){ var v=d.text[el.getAttribute("data-cms")]; if(typeof v==="string"&&v) el.textContent=v; });
+    document.querySelectorAll("[data-cms-img]").forEach(function(el){ var u=window.eleveImg(d.img[el.getAttribute("data-cms-img")]); if(u) el.style.background="center/cover no-repeat url('"+u+"')"; });
   }
   if(document.readyState!=="loading") apply(); else document.addEventListener("DOMContentLoaded",apply);
-
-  /* pull latest published content from the backend; if newer, cache + refresh once */
-  try{
-    fetch(base+"/api/content",{cache:"no-store"})
-      .then(function(r){ return r.ok?r.json():null; })
-      .then(function(j){
-        if(!j||!j.content) return;
-        /* Only take the server copy when it is at least as new as what's cached here.
-           This preserves unpublished "Apply" edits made in the CMS on this same browser
-           (they carry a newer __ts) instead of clobbering them with older published content. */
-        var srvTs=+j.content.__ts||0, localTs=0;
-        try{ localTs=+(JSON.parse(localStorage.getItem(KEY)||"{}").__ts)||0; }catch(e){}
-        if(srvTs<localTs) return;
-        var inc=JSON.stringify(j.content), cur=localStorage.getItem(KEY)||"{}";
-        if(inc!==cur){
-          localStorage.setItem(KEY,inc);
-          if(!sessionStorage.getItem("eleve_srv_refreshed")){ sessionStorage.setItem("eleve_srv_refreshed","1"); location.reload(); }
-        }
-      })
-      .catch(function(){ /* offline / no server → use cached localStorage */ });
-  }catch(e){}
 })();

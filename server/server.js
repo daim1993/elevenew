@@ -1,14 +1,24 @@
-/* Elevé backend v2.1 — accounts, content, builder projects (versions + sharing),
+/* Elevé backend v3 — accounts, content, builder projects (versions + sharing),
    live portal sync (SSE), plans/billing stub, analytics, rate limiting, security headers, static hosting.
    Run:  npm install && npm start   → http://localhost:4000
-   Zero native deps (express + cors only; crypto is built-in). */
+   No native deps. Input rules live in sanitize.js, HTTP hardening in security.js. */
 const express = require("express");
 const cors = require("cors");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { promisify } = require("util");
+const compression = require("compression");
+const clean = require("./sanitize");
+const sec = require("./security");
+const scrypt = promisify(crypto.scrypt);
 
 const app = express();
+app.disable("x-powered-by");
+/* Behind a host's proxy (Render, Railway, Nginx) every visitor shares the proxy's address unless
+   Express is told how many hops to trust — without this one attacker could lock everybody out. */
+const HOPS = process.env.TRUST_PROXY !== undefined ? Number(process.env.TRUST_PROXY) || 0 : (process.env.RENDER ? 1 : 0);
+app.set("trust proxy", HOPS);
 const PORT = process.env.PORT || 4000;
 const SECRET = process.env.SECRET || "eleve-dev-secret-change-me";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "eleve-admin";
@@ -17,14 +27,16 @@ const SLACK_WEBHOOK = process.env.SLACK_WEBHOOK || "";
 const SITE = path.join(__dirname, "..");
 const DB = process.env.DB_FILE || path.join(__dirname, "db.json");
 const LOG = process.env.LOG_FILE || path.join(__dirname, "events.log");
+const SITE_URL = (process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "");
 
 /* ---------- tiny JSON DB (debounced atomic write) ---------- */
 let db = { content: {}, users: [], projects: [], analytics: [], messages: [], subscribers: [], consults: [] };
 try { db = Object.assign(db, JSON.parse(fs.readFileSync(DB, "utf8"))); } catch (e) {}
 let saveT = null;
-function writeDbNow() { try { fs.writeFileSync(DB + ".tmp", JSON.stringify(db)); fs.renameSync(DB + ".tmp", DB); } catch (e) { console.error("persist", e.message); } }
+function writeDbNow() { try { fs.writeFileSync(DB + ".tmp", JSON.stringify(db), { mode: 0o600 }); fs.renameSync(DB + ".tmp", DB); } catch (e) { console.error("persist", e.message); } }
 function persist() { clearTimeout(saveT); saveT = setTimeout(() => { writeDbNow(); pgMark("db"); }, 200); }
-function logline(o){ try{ fs.appendFileSync(LOG, JSON.stringify(Object.assign({t:Date.now()},o))+"\n"); }catch(e){} }
+let logN = 0;
+function logline(o){ try{ if(logN++ % 500 === 0 && fs.existsSync(LOG) && fs.statSync(LOG).size > 5e6) fs.renameSync(LOG, LOG + ".1"); fs.appendFileSync(LOG, JSON.stringify(Object.assign({t:Date.now()},o))+"\n"); }catch(e){} }
 var BACKUPS = process.env.BACKUP_DIR || path.join(__dirname, "backups");
 function backup(){ try{ if(!fs.existsSync(DB)) return; if(!fs.existsSync(BACKUPS)) fs.mkdirSync(BACKUPS,{recursive:true});
   var name="db-"+new Date().toISOString().replace(/[:.]/g,"-")+".json"; fs.copyFileSync(DB, path.join(BACKUPS,name));
@@ -41,7 +53,7 @@ async function pgInit(){
   if(!PG_URL) return;
   const { Pool } = require("pg");
   pgPool = new Pool({ connectionString: PG_URL, max: 3,
-    ssl: /localhost|127\.0\.0\.1/.test(PG_URL) ? undefined : { rejectUnauthorized: false } });
+    ssl: /localhost|127\.0\.0\.1/.test(PG_URL) ? undefined : { rejectUnauthorized: process.env.PGSSL_INSECURE !== "1" } }); // the database certificate is verified
   try{ await pgPool.query("CREATE TABLE IF NOT EXISTS eleve_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"); }
   catch(e){ console.error("pg create table (continuing — table may already exist):", e.message); }
   const r = await pgPool.query("SELECT k, v FROM eleve_kv");
@@ -56,10 +68,11 @@ async function pgInit(){
 function pgMark(k){ if(!pgPool) return; pgDirty.add(k); clearTimeout(pgSaveT); pgSaveT = setTimeout(pgFlush, 1500); }
 async function pgFlush(){
   if(!pgPool || !pgDirty.size) return;
-  const keys = [...pgDirty]; pgDirty.clear();
+  clearTimeout(pgSaveT); const keys = [...pgDirty]; pgDirty.clear();
   for(const k of keys){
     try{
-      const v = (k === "db") ? JSON.stringify(db) : JSON.stringify(pCache.get(k.slice(7)) || null);
+      if(k !== "db" && !pCache.get(k.slice(7))){ await pgPool.query("DELETE FROM eleve_kv WHERE k = $1", [k]); continue; } // deleted account → its portal row goes too
+      const v = (k === "db") ? JSON.stringify(db) : JSON.stringify(pCache.get(k.slice(7)));
       await pgPool.query("INSERT INTO eleve_kv (k, v, updated_at) VALUES ($1, $2, now()) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v, updated_at = now()", [k, v]);
     }catch(e){ console.error("pg persist", e.message); pgDirty.add(k); clearTimeout(pgSaveT); pgSaveT = setTimeout(pgFlush, 5000); }
   }
@@ -67,25 +80,40 @@ async function pgFlush(){
 
 /* ---------- helpers ---------- */
 const uid = () => crypto.randomBytes(9).toString("base64url");
-function hash(pw, salt){ return crypto.scryptSync(String(pw), salt, 64).toString("hex"); }
+async function hash(pw, salt){ return (await scrypt(String(pw), salt, 64)).toString("hex"); } // async: a login never blocks other visitors
+const MIN_PW = 10;
+const pwError = pw => (!validStr(pw,200) || pw.length < MIN_PW) ? "Password must be at least "+MIN_PW+" characters"
+  : (/^(.)\1+$/.test(pw) || /^(password|1234567890|qwertyuiop|elevestudio)/i.test(pw)) ? "That password is too easy to guess" : null;
 function sign(p){ const b=Buffer.from(JSON.stringify(p)).toString("base64url"); return b+"."+crypto.createHmac("sha256",SECRET).update(b).digest("base64url"); }
 function verify(t){ if(!t) return null; const p=String(t).split("."); if(p.length!==2) return null;
-  if(crypto.createHmac("sha256",SECRET).update(p[0]).digest("base64url")!==p[1]) return null;
-  try{ const o=JSON.parse(Buffer.from(p[0],"base64url").toString()); if(o.exp&&Date.now()>o.exp) return null; return o; }catch(e){ return null; } }
+  if(!safeEq(crypto.createHmac("sha256",SECRET).update(p[0]).digest("base64url"), p[1])) return null;
+  try{ const o=JSON.parse(Buffer.from(p[0],"base64url").toString()); if(!o.exp||Date.now()>o.exp) return null; return o; }catch(e){ return null; } }
 function tokenFor(u){ return sign({ uid:u.id, tv:u.tv||0, role:u.role, plan:u.plan, exp:Date.now()+1000*60*60*24*30 }); }
-function authUser(req){ const t=verify((req.headers.authorization||"").replace(/^Bearer\s+/i,"")); if(!t) return null;
+/* the master-password session carries a fingerprint of the password: change ADMIN_PASSWORD and every old one dies */
+const masterFp = () => crypto.createHmac("sha256",SECRET).update("master:"+ADMIN_PASSWORD).digest("base64url").slice(0,16);
+function authUser(req){ return userFromToken(verify((req.headers.authorization||"").replace(/^Bearer\s+/i,"")), "session"); }
+function userFromToken(t, use){ if(!t || (t.use||"session")!==use) return null;
   if(t.uid){ const u=db.users.find(x=>x.id===t.uid);
     if(!u) return null;                        // deleted accounts lose access immediately
     if((t.tv||0)!==(u.tv||0)) return null;     // password changed → every older session is signed out
     return u; }
-  return (t.role==="admin")?{id:"admin",role:"admin",plan:"pro",email:"studio@master"}:null; // uid-less = the CMS master-password login (synthetic identity so its actions are attributed)
+  return (t.role==="admin" && t.fp===masterFp())?{id:"admin",role:"admin",plan:"pro",email:"studio@master"}:null; // uid-less = the CMS master-password login (synthetic identity so its actions are attributed)
 }
 const safeUser = u => u && ({ id:u.id, email:u.email, role:u.role, plan:u.plan, createdAt:u.createdAt, can:permsOf(u) });
+
+/* EventSource can't send headers, so live streams use a separate 60-second, stream-only ticket in the URL.
+   The real session token never appears in an address, a log or browser history. */
+function ticketFor(u){ return sign({ uid:u.id==="admin"?undefined:u.id, tv:u.tv||0, role:u.role, fp:u.id==="admin"?masterFp():undefined, use:"stream", exp:Date.now()+60000 }); }
+const streamUser = req => userFromToken(verify(String(req.query.t||"")), "stream");
 
 /* ---------- hardening: production guard, timing-safe compares, brute-force shield ---------- */
 const IS_PROD = process.env.NODE_ENV==="production" || !!process.env.RENDER;
 if(IS_PROD && (SECRET==="eleve-dev-secret-change-me" || ADMIN_PASSWORD==="eleve-admin")){
   console.error("FATAL: default SECRET / ADMIN_PASSWORD detected in production. Set both environment variables, then restart.");
+  process.exit(1);
+}
+if(IS_PROD && (SECRET.length<24 || ADMIN_PASSWORD.length<12)){
+  console.error("FATAL: SECRET must be 24+ characters and ADMIN_PASSWORD 12+ in production.");
   process.exit(1);
 }
 function safeEq(a,b){ const A=Buffer.from(String(a)), B=Buffer.from(String(b));
@@ -100,108 +128,109 @@ function bruteLocked(key){ const e=authFails.get(key); if(!e) return 0;
   if(e.until && Date.now()>e.until){ authFails.delete(key); return 0; } // a real lock-window expired → fresh start
   return e.n>BRUTE_FREE ? Math.ceil((e.until-Date.now())/1000) : 0; }
 function bruteFail(req,who){ const key=bruteKey(req,who); const e=authFails.get(key)||{n:0,until:0};
-  e.n++;
+  e.n++; e.t=Date.now();
   if(e.n>BRUTE_FREE){ const over=e.n-BRUTE_FREE; e.until=Date.now()+Math.min(BRUTE_MAX, BRUTE_BASE*over); } // 60s, 120s, 180s… capped 10m
   authFails.set(key,e);
   logline({ev:"login-fail",ip:req.ip,who:String(who||"").slice(0,80)});
   if(authFails.size>5000) for(const [k,v] of authFails){ if(Date.now()>v.until) authFails.delete(k); } }
+setInterval(()=>{ for(const [k,v] of authFails) if(Date.now()>(v.until||v.t+15*60000)) authFails.delete(k); }, 5*60000).unref();
 function bruteOk(req,who){ authFails.delete(bruteKey(req,who)); }
 
 /* ---------- middleware ---------- */
-// Allow the studio tools to talk to the API even when a page is opened via
-// file:// or a different dev-server port (Chrome Private Network Access).
-app.use((req,res,next)=>{ if(req.method==="OPTIONS") res.setHeader("Access-Control-Allow-Private-Network","true"); next(); });
-/* CORS: open in local dev; locked to an allow-list when ORIGINS is set (comma-separated, e.g. your Pages URL) */
-const ORIGINS=(process.env.ORIGINS||"").split(",").map(s=>s.trim()).filter(Boolean);
-app.use(cors(ORIGINS.length?{ origin:(origin,cb)=>cb(null, !origin||ORIGINS.includes(origin)) }:undefined));
-app.use(express.json({ limit: "30mb" }));
-/* Content-Security-Policy: everything self-hosted except Google Fonts + the two CDNs the builder/home use.
-   Inline scripts are part of this site's design, so 'unsafe-inline' stays; object/base/frame are locked down. */
-const CSP="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; "+
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; "+
-  "img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; "+
-  "worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'";
-app.use((req,res,next)=>{ // security headers
-  res.setHeader("X-Content-Type-Options","nosniff");
-  res.setHeader("X-Frame-Options","SAMEORIGIN");
-  res.setHeader("Referrer-Policy","strict-origin-when-cross-origin");
-  res.setHeader("Permissions-Policy","geolocation=(), microphone=(), camera=()");
-  res.setHeader("Content-Security-Policy",CSP);
-  res.setHeader("Cross-Origin-Opener-Policy","same-origin");
-  if(String(req.headers["x-forwarded-proto"]||"").includes("https"))
-    res.setHeader("Strict-Transport-Security","max-age=31536000; includeSubDomains");
-  next();
-});
-// simple in-memory rate limiter for /api (per IP)
-const hits = new Map();
-app.use("/api", (req,res,next)=>{
-  const ip=req.ip||req.headers["x-forwarded-for"]||"local", now=Date.now();
-  let b=hits.get(ip); if(!b||now>b.reset){ b={n:0,reset:now+60000}; hits.set(ip,b); }
-  if(++b.n>240){ res.setHeader("Retry-After","60"); return res.status(429).json({error:"Too many requests"}); }
-  next();
-});
+app.use(sec.headers());
+app.use(compression({ filter:(req,res)=> !/event-stream/.test(String(res.getHeader("Content-Type")||"")) && compression.filter(req,res) }));
+/* CORS: the site and its API share one origin, so production needs none. ORIGINS (comma-separated) adds
+   exact extra sites. In local development, pages opened from file:// or another localhost port may call the API. */
+const ORIGINS=(process.env.ORIGINS||"").split(",").map(s=>s.trim().replace(/\/+$/,"")).filter(Boolean);
+const okOrigin=o=> ORIGINS.includes(o) || (!IS_PROD && (o==="null" || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)));
+app.use("/api",(req,res,next)=>{ if(!IS_PROD && req.method==="OPTIONS") res.setHeader("Access-Control-Allow-Private-Network","true"); next(); });
+app.use("/api",cors({ origin:(o,cb)=>cb(null, !!o && okOrigin(o)) }));
+app.use("/api",sec.limits.api());
+app.use("/api",(req,res,next)=>{ res.setHeader("Cache-Control","no-store"); next(); });
+app.use(["/api/contact","/api/consult","/api/subscribe"], sec.limits.forms());
+app.use(["/api/analytics","/api/log","/api/presence"], sec.limits.beacons());
+/* Bodies: strangers get 64 KB. Only a signed-in session may send a large one (photos, plans), and it is
+   checked before a single byte of the body is parsed. */
+const small=express.json({ limit:"64kb" }), big=express.json({ limit:"30mb" });
+const BIG=/^\/api\/(content$|projects(\/|$)|admin\/portal\/)/;
+app.use("/api",(req,res,next)=> (BIG.test(req.originalUrl.split("?")[0]) && authUser(req) ? big : small)(req,res,next));
+app.use("/api",(req,res,next)=>{ if(req.body===undefined || req.body===null || typeof req.body!=="object") req.body={}; next(); });
 function validStr(v,max){ return typeof v==="string" && v.length<=max; }
 
 /* ---------- content (marketing / CMS) ---------- */
-app.get("/healthz",(req,res)=> res.json({ ok:true, up:Math.round(process.uptime()), users:(db.users||[]).length, projects:(db.projects||[]).length }));
+app.get("/healthz",(req,res)=> res.json({ ok:true }));
+app.post("/api/stream-ticket",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"}); res.json({ ticket:ticketFor(u) }); });
 app.get("/api/content", (req,res)=> res.json({ content: db.content||{} }));
 app.post("/api/login", (req,res)=>{ // studio master password (used by the CMS)
   const locked=bruteLocked(bruteKey(req,"admin"));
   if(locked) return res.status(429).json({ error:"Too many attempts — locked for "+locked+"s." });
   if(req.body && safeEq(req.body.password||"", ADMIN_PASSWORD)){
     bruteOk(req,"admin");
-    return res.json({ token: sign({ role:"admin", exp:Date.now()+1000*60*60*24*30 }) });
+    return res.json({ token: sign({ role:"admin", fp:masterFp(), exp:Date.now()+1000*60*60*12 }) });
   }
   bruteFail(req,"admin");
   res.status(401).json({ error:"Wrong password" });
 });
 app.post("/api/content", (req,res)=>{
   const u=can(req,res,"site","publish"); if(!u) return;
-  if(!req.body || typeof req.body.content!=="object") return res.status(400).json({error:"Bad content"});
-  db.content=req.body.content; persist(); logline({ev:"content-publish",by:u.email}); insDirty(); res.json({ ok:true, savedAt:Date.now() });
+  const c=clean.content(req.body.content); if(!c) return res.status(400).json({error:"Bad content"});
+  db.content=c; persist(); logline({ev:"content-publish",by:u.email}); insDirty(); res.json({ ok:true, savedAt:Date.now() });
 });
 
+/* async route errors reach the error handler instead of hanging the request */
+function wrap(fn){ return (req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next); }
+
 /* ---------- accounts ---------- */
-app.post("/api/auth/register",(req,res)=>{
+app.post("/api/auth/register", wrap(async (req,res)=>{
   // Public self-registration is CLOSED — the studio creates every account in the CMS (Accounts tab).
   // Single exception: a fresh, empty server accepts its very first account, which becomes the admin (bootstrap).
   if(db.users.length>0) return res.status(403).json({error:"Accounts are created by the studio — sign in with the details you were given."});
-  const { email, password } = req.body||{};
-  if(!validStr(email,200)||!/.+@.+\..+/.test(email)||!validStr(password,200)||password.length<6) return res.status(400).json({error:"Valid email and 6+ char password required"});
-  const salt=crypto.randomBytes(16).toString("hex");
-  const u={ id:uid(), email:email.toLowerCase(), salt, pass:hash(password,salt), role:"admin", plan:"free", createdAt:Date.now() };
+  // In production it also needs the master password, so a stranger can't reach a new deployment first and own it.
+  const { password } = req.body, email=clean.email(req.body.email);
+  const locked=bruteLocked(bruteKey(req,"bootstrap")); if(locked) return res.status(429).json({ error:"Too many attempts — locked for "+locked+"s." });
+  if(IS_PROD && !safeEq(req.body.setupKey||"", ADMIN_PASSWORD)){ bruteFail(req,"bootstrap"); return res.status(403).json({error:"First-time setup needs the studio master password (setupKey)."}); }
+  if(!email) return res.status(400).json({error:"A valid email is required"});
+  if(pwError(password)) return res.status(400).json({error:pwError(password)});
+  const salt=crypto.randomBytes(16).toString("hex"), pass=await hash(password,salt);
+  if(db.users.length>0) return res.status(403).json({error:"An admin already exists."}); // two setups racing: first one wins
+  const u={ id:uid(), email, salt, pass, role:"admin", plan:"free", createdAt:Date.now() };
   db.users.push(u); persist(); logline({ev:"register-bootstrap",uid:u.id});
   res.json({ token:tokenFor(u), user:safeUser(u) });
-});
-app.post("/api/auth/login",(req,res)=>{
-  const { email, password } = req.body||{};
+}));
+const DUMMY_SALT=crypto.randomBytes(16).toString("hex");
+app.post("/api/auth/login", wrap(async (req,res)=>{
+  const email=clean.str(req.body.email,200).trim().toLowerCase(), password=clean.str(req.body.password,200);
   const locked=bruteLocked(bruteKey(req,email));
   if(locked) return res.status(429).json({ error:"Too many attempts — locked for "+locked+"s." });
-  const u=db.users.find(x=>x.email===String(email||"").toLowerCase());
-  if(!u || !safeEq(u.pass, hash(String(password||""),u.salt))){
+  const u=db.users.find(x=>x.email===email);
+  const h=await hash(password, u?u.salt:DUMMY_SALT); // unknown emails cost the same time, so timing can't reveal who has an account
+  if(!u || !safeEq(u.pass, h)){
     bruteFail(req,email);
     return res.status(401).json({error:"Invalid credentials"});
   }
   bruteOk(req,email);
   res.json({ token:tokenFor(u), user:safeUser(u) });
-});
+}));
 app.get("/api/me",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"}); res.json({ user:safeUser(u) }); });
 
 /* ---------- builder projects (per user, versioned, shareable) ---------- */
+const FREE_PROJECTS=5, MAX_PLAN=2_000_000;
+function planData(d){ const v=clean.plain(d && typeof d==="object" ? d : {}); if(JSON.stringify(v).length>MAX_PLAN) throw Object.assign(new Error("Plan too large"),{status:413}); return v; }
 function ownProject(u,id){ return db.projects.find(p=>p.id===id && p.ownerId===u.id); }
 app.get("/api/projects",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"});
   res.json({ projects: db.projects.filter(p=>p.ownerId===u.id).map(p=>({id:p.id,name:p.name,updatedAt:p.updatedAt,shareId:p.shareId||null,versions:(p.versions||[]).length})) }); });
 app.post("/api/projects",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"});
-  const name=validStr(req.body&&req.body.name,120)?req.body.name:"Untitled";
-  if(u.plan==="free" && db.projects.filter(p=>p.ownerId===u.id).length>=5) return res.status(402).json({error:"Free plan limit reached (5 projects). Upgrade to Pro.",upgrade:true});
-  const p={ id:uid(), ownerId:u.id, name, data:req.body&&req.body.data||{}, updatedAt:Date.now(), versions:[] };
+  const name=clean.line(req.body.name,120)||"Untitled", data=planData(req.body.data);
+  if(u.plan==="free" && db.projects.filter(p=>p.ownerId===u.id).length>=(FREE_PROJECTS)) return res.status(402).json({error:"Free plan limit reached (5 projects). Upgrade to Pro.",upgrade:true});
+  const p={ id:uid(), ownerId:u.id, name, data, updatedAt:Date.now(), versions:[] };
   db.projects.push(p); persist(); res.json({ id:p.id }); });
 app.get("/api/projects/:id",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"});
   const p=ownProject(u,req.params.id); if(!p) return res.status(404).json({error:"Not found"}); res.json({ project:p }); });
 app.put("/api/projects/:id",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"});
   const p=ownProject(u,req.params.id); if(!p) return res.status(404).json({error:"Not found"});
-  if(req.body && typeof req.body.data==="object"){ p.versions=p.versions||[]; p.versions.push({t:p.updatedAt,data:p.data}); if(p.versions.length>30) p.versions.shift(); p.data=req.body.data; }
-  if(validStr(req.body&&req.body.name,120)) p.name=req.body.name;
+  if(req.body.data && typeof req.body.data==="object"){ const data=planData(req.body.data);
+    p.versions=p.versions||[]; p.versions.push({t:p.updatedAt,data:p.data}); if(p.versions.length>30) p.versions.shift(); p.data=data; }
+  if(clean.line(req.body.name,120)) p.name=clean.line(req.body.name,120);
   p.updatedAt=Date.now(); persist(); res.json({ ok:true, versions:(p.versions||[]).length }); });
 app.delete("/api/projects/:id",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"});
   const i=db.projects.findIndex(p=>p.id===req.params.id && p.ownerId===u.id); if(i<0) return res.status(404).json({error:"Not found"});
@@ -215,42 +244,48 @@ app.get("/api/projects/:id/versions/:vi",(req,res)=>{ const u=authUser(req); if(
 app.post("/api/projects/:id/share",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"});
   const p=ownProject(u,req.params.id); if(!p) return res.status(404).json({error:"Not found"});
   p.shareId=p.shareId||uid(); persist(); res.json({ shareId:p.shareId }); });
-app.get("/api/shared/:shareId",(req,res)=>{ const p=db.projects.find(x=>x.shareId===req.params.shareId); if(!p) return res.status(404).json({error:"Not found"});
+app.delete("/api/projects/:id/share",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"});
+  const p=ownProject(u,req.params.id); if(!p) return res.status(404).json({error:"Not found"});
+  delete p.shareId; persist(); res.json({ ok:true }); });
+app.get("/api/shared/:shareId",(req,res)=>{ const p=db.projects.find(x=>x.shareId&&x.shareId===req.params.shareId); if(!p) return res.status(404).json({error:"Not found"});
   res.json({ name:p.name, data:p.data, updatedAt:p.updatedAt }); });
 
 /* ---------- plans / billing (Stripe scaffold) ---------- */
 app.get("/api/plans",(req,res)=> res.json({ plans:[
-  { id:"free", name:"Studio Free", price:0, features:["5 cloud projects","DXF / OBJ / PDF export","Version history (30)"] },
-  { id:"pro", name:"Studio Pro", price:24, features:["Unlimited projects","Share links","Priority render","Team seats (soon)"] }
+  { id:"free", name:"Studio Free", price:0, features:["5 cloud projects","DXF / OBJ / PDF export","Version history (30)","Share links"] },
+  { id:"pro", name:"Studio Pro", price:24, features:["Unlimited projects","Everything in Free","Priority support","Team seats (soon)"] }
 ]}));
 app.post("/api/billing/checkout",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"});
-  if(!STRIPE_KEY) return res.status(501).json({ error:"Billing not configured. Set STRIPE_SECRET and add the Stripe SDK to enable checkout.", plan:req.body&&req.body.plan||"pro" });
-  res.status(501).json({ error:"Stripe SDK not wired in this build — see server/README (Payments)." });
+  res.status(501).json({ error:"Online checkout isn't open yet — write to the studio and we'll switch your account to Pro.", plan:"pro" }); // see server/README (Payments)
 });
 
 /* ---------- contact form ---------- */
+const bot=b=>!!clean.str(b.website,200); // hidden field real people never see; bots fill it in and get a polite, empty "ok"
+function slack(text){ if(!SLACK_WEBHOOK) return; const safe=text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  fetch(SLACK_WEBHOOK,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:safe}),signal:AbortSignal.timeout(8000)}).catch(e=>console.error("slack",e.message)); }
 app.post("/api/contact",(req,res)=>{
-  var b=req.body||{};
-  var name=(b.name||"").toString().slice(0,120), email=(b.email||"").toString().slice(0,200), message=(b.message||"").toString().slice(0,4000);
-  if(!name || !/.+@.+\..+/.test(email) || message.length<2) return res.status(400).json({error:"Please enter your name, a valid email and a message."});
-  var m={ id:uid(), name:name, email:email, message:message, t:Date.now(), read:false };
-  db.messages=db.messages||[]; db.messages.unshift(m); if(db.messages.length>1000) db.messages.pop(); persist();
-  logline({ev:"contact",email:email}); insDirty();
-  if(SLACK_WEBHOOK){ try{ fetch(SLACK_WEBHOOK,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:"New Elevé enquiry from "+name+" <"+email+">:\n"+message})}).catch(function(){}); }catch(e){} }
+  const b=req.body; if(bot(b)) return res.json({ ok:true });
+  const name=clean.line(b.name,120), email=clean.email(b.email), message=clean.str(b.message,4000).trim();
+  if(!name || !email || message.length<2) return res.status(400).json({error:"Please enter your name, a valid email and a message."});
+  db.messages.unshift({ id:uid(), name, email, message, t:Date.now(), read:false }); if(db.messages.length>1000) db.messages.pop(); persist();
+  logline({ev:"contact",email}); insDirty(); slack("New Elevé enquiry from "+name+" ("+email+"):\n"+message);
   res.json({ ok:true });
 });
 app.get("/api/messages",(req,res)=>{ const u=can(req,res,"site","view"); if(!u) return;
   res.json({ messages: db.messages||[] }); });
-app.post("/api/subscribe",(req,res)=>{ var email=((req.body&&req.body.email)||"").toString().slice(0,200);
-  if(!/.+@.+\..+/.test(email)) return res.status(400).json({error:"Please enter a valid email."});
-  db.subscribers=db.subscribers||[]; if(!db.subscribers.find(x=>x.email===email.toLowerCase())){ db.subscribers.push({email:email.toLowerCase(),t:Date.now()}); persist(); logline({ev:"subscribe",email:email}); }
+app.post("/api/subscribe",(req,res)=>{ if(bot(req.body)) return res.json({ ok:true });
+  const email=clean.email(req.body.email); if(!email) return res.status(400).json({error:"Please enter a valid email."});
+  if(!db.subscribers.find(x=>x.email===email)){ if(db.subscribers.length>=20000) return res.status(503).json({error:"The list is full right now."}); db.subscribers.push({email,t:Date.now()}); persist(); logline({ev:"subscribe",email}); insDirty(); }
   res.json({ ok:true }); });
-app.post("/api/consult",(req,res)=>{ var b=req.body||{};
-  var name=(b.name||"").toString().slice(0,120), email=(b.email||"").toString().slice(0,200), date=(b.date||"").toString().slice(0,40), time=(b.time||"").toString().slice(0,20), note=(b.note||"").toString().slice(0,2000);
-  if(!name||!/.+@.+\..+/.test(email)||!date) return res.status(400).json({error:"Name, valid email and a preferred date are required."});
-  var c={ id:uid(), name:name, email:email, date:date, time:time, note:note, t:Date.now() };
-  db.consults=db.consults||[]; db.consults.unshift(c); if(db.consults.length>1000) db.consults.pop(); persist(); logline({ev:"consult",email:email,date:date}); insDirty();
-  if(SLACK_WEBHOOK){ try{ fetch(SLACK_WEBHOOK,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:"New consultation booking: "+name+" <"+email+"> on "+date+" "+time+(note?("\n"+note):"")})}).catch(function(){}); }catch(e){} }
+app.post("/api/consult",(req,res)=>{ const b=req.body; if(bot(b)) return res.json({ ok:true });
+  const name=clean.line(b.name,120), email=clean.email(b.email), date=clean.str(b.date,10), note=clean.str(b.note,2000).trim();
+  const time=["Morning","Afternoon","Evening"].includes(b.time)?b.time:"Morning";
+  if(!name||!email) return res.status(400).json({error:"Please enter your name and a valid email."});
+  const day=/^\d{4}-\d{2}-\d{2}$/.test(date)?Date.parse(date+"T12:00:00Z"):NaN;
+  if(!Number.isFinite(day)||new Date(day).toISOString().slice(0,10)!==date) return res.status(400).json({error:"Please choose a valid date."});
+  if(day<Date.now()-86400000||day>Date.now()+366*86400000) return res.status(400).json({error:"Please choose a date within the next year."});
+  db.consults.unshift({ id:uid(), name, email, date, time, note, t:Date.now() }); if(db.consults.length>1000) db.consults.pop(); persist();
+  logline({ev:"consult",email,date}); insDirty(); slack("New consultation booking: "+name+" ("+email+") on "+date+", "+time+(note?("\n"+note):""));
   res.json({ ok:true }); });
 app.get("/api/admin/inbox",(req,res)=>{ const u=can(req,res,"site","view"); if(!u) return;
   res.json({ messages:db.messages||[], consults:db.consults||[], subscribers:db.subscribers||[] }); });
@@ -274,14 +309,16 @@ function pNotify(uidStr,doc){
 function sseOpen(req,res,uidStr){
   res.writeHead(200,{ "Content-Type":"text/event-stream", "Cache-Control":"no-cache, no-transform", "Connection":"keep-alive", "X-Accel-Buffering":"no" });
   res.write("retry: 3000\n\n");
-  let set=pSubs.get(uidStr); if(!set){ set=new Set(); pSubs.set(uidStr,set); } set.add(res);
-  const hb=setInterval(()=>{ try{ res.write(":hb\n\n"); }catch(e){} },25000);
+  let set=pSubs.get(uidStr); if(!set){ set=new Set(); pSubs.set(uidStr,set); }
+  if(set.size>=20){ const oldest=set.values().next().value; set.delete(oldest); oldest.end(); } // cap open streams per workspace
+  set.add(res);
+  const hb=setInterval(()=>{ try{ res.write(":hb\n\n"); }catch(e){} },25000); hb.unref();
   req.on("close",()=>{ clearInterval(hb); set.delete(res); if(!set.size) pSubs.delete(uidStr); });
 }
 function savePortal(uidStr,doc,immediate){
   doc.updatedAt=Date.now(); pCache.set(uidStr,doc); pNotify(uidStr,doc); insDirty();
   clearTimeout(pTimers.get(uidStr));
-  const write=()=>{ try{ fs.writeFileSync(pFile(uidStr)+".tmp",JSON.stringify(doc)); fs.renameSync(pFile(uidStr)+".tmp",pFile(uidStr)); }catch(e){ console.error("portal persist",e.message); } pgMark("portal:"+uidStr); };
+  const write=()=>{ pTimers.delete(uidStr); try{ fs.writeFileSync(pFile(uidStr)+".tmp",JSON.stringify(doc),{mode:0o600}); fs.renameSync(pFile(uidStr)+".tmp",pFile(uidStr)); }catch(e){ console.error("portal persist",e.message); } pgMark("portal:"+uidStr); };
   if(immediate) write(); else pTimers.set(uidStr,setTimeout(write,200));
 }
 function loadPortal(uidStr){
@@ -304,30 +341,30 @@ function demoPortal(){
       phases:["Concept","Design Development","Procurement","Execution","Styling"], phase:1,
       startedAt:now-60*day, targetAt:now+140*day },
     actions:[
-      { id:"a1", label:"Approve the Living Room moodboard", tab:"moodboards", done:false },
-      { id:"a2", label:"Review Kitchen render v2", tab:"renders", done:false },
-      { id:"a3", label:"Confirm marble slab selection", tab:"approvals", done:false },
-      { id:"a4", label:"Sign off Design Development milestone", tab:"budget", done:false }
+      { id:"a1", label:"Approve the Living Room moodboard", tab:"mood", done:false },
+      { id:"a2", label:"Review Kitchen render v2", tab:"rend", done:false },
+      { id:"a3", label:"Confirm marble slab selection", tab:"appr", done:false },
+      { id:"a4", label:"Sign off Design Development milestone", tab:"budg", done:false }
     ],
     moodboards:{ rooms:[
       { id:"living", name:"Living Room", items:[
-        { id:"mb1", name:"Travertine wall", cat:"Stone", sw:g(135,"#d9dce1","#b9bec6") },
-        { id:"mb2", name:"Smoked oak floor", cat:"Wood", sw:g(150,"#c9cdd4","#a9aeb6") },
-        { id:"mb3", name:"Bouclé sofa", cat:"Furniture", sw:g(120,"#e6e8eb","#cdd1d7"), ai:"Matches your travertine + oak palette" },
-        { id:"mb4", name:"Brushed brass sconce", cat:"Lighting", sw:g(160,"#d4d7dc","#b2b7bf") },
-        { id:"mb5", name:"Linen drapery", cat:"Fabric", sw:g(140,"#eceef1","#d3d6db") },
-        { id:"mb6", name:"Basalt coffee table", cat:"Furniture", sw:g(125,"#b7bcc4","#d9dce1"), ai:"Pairs with the smoked oak tone" }
+        { id:"mb1", name:"Travertine wall", cat:"Stone", sw:g(135,"#ddd2c0","#bfb09a") },
+        { id:"mb2", name:"Smoked oak floor", cat:"Wood", sw:g(150,"#a98a68","#7d6248") },
+        { id:"mb3", name:"Bouclé sofa", cat:"Furniture", sw:g(120,"#ebe5da","#d2c9ba"), ai:"Matches your travertine + oak palette" },
+        { id:"mb4", name:"Brushed brass sconce", cat:"Lighting", sw:g(160,"#d3b57c","#9c7d49") },
+        { id:"mb5", name:"Linen drapery", cat:"Fabric", sw:g(140,"#efeae0","#d8d0c2") },
+        { id:"mb6", name:"Basalt coffee table", cat:"Furniture", sw:g(125,"#4b4d51","#2f3134"), ai:"Pairs with the smoked oak tone" }
       ]},
       { id:"suite", name:"Master Suite", items:[
-        { id:"mb7", name:"Lime-washed walls", cat:"Finish", sw:g(140,"#e3e5e9","#c8ccd2") },
-        { id:"mb8", name:"Walnut headboard", cat:"Wood", sw:g(150,"#c2c6cd","#a5aab2") },
-        { id:"mb9", name:"Wool rug — undyed", cat:"Fabric", sw:g(130,"#e8eaee","#d0d4d9"), ai:"Completes the suite's soft neutrals" },
-        { id:"mb10", name:"Paper pendant", cat:"Lighting", sw:g(155,"#dfe1e5","#c2c6cd") }
+        { id:"mb7", name:"Lime-washed walls", cat:"Finish", sw:g(140,"#ece7dd","#d5ccbd") },
+        { id:"mb8", name:"Walnut headboard", cat:"Wood", sw:g(150,"#7a5a42","#523a2a") },
+        { id:"mb9", name:"Wool rug — undyed", cat:"Fabric", sw:g(130,"#eae4d8","#cfc5b4"), ai:"Completes the suite's soft neutrals" },
+        { id:"mb10", name:"Paper pendant", cat:"Lighting", sw:g(155,"#f4efe4","#dcd3c1") }
       ]},
       { id:"kitchen", name:"Kitchen", items:[
-        { id:"mb11", name:"Honed basalt counter", cat:"Stone", sw:g(135,"#b2b7bf","#d4d7dc") },
-        { id:"mb12", name:"Rift oak cabinetry", cat:"Wood", sw:g(145,"#cdd1d7","#aeb3bb") },
-        { id:"mb13", name:"Linear pendant", cat:"Lighting", sw:g(120,"#dcdfe4","#bfc4cb") }
+        { id:"mb11", name:"Honed basalt counter", cat:"Stone", sw:g(135,"#585b60","#3b3d41") },
+        { id:"mb12", name:"Rift oak cabinetry", cat:"Wood", sw:g(145,"#c9aa80","#a5855d") },
+        { id:"mb13", name:"Linear pendant", cat:"Lighting", sw:g(120,"#3a3b3e","#1f2022") }
       ]}
     ]},
     reactions:{}, comments:{
@@ -336,15 +373,15 @@ function demoPortal(){
     },
     renders:{ rooms:[
       { id:"living", name:"Living Room", approved:null, versions:[
-        { v:"v1", label:"Concept v1", before:g(135,"#e3e5e9","#c9cdd4"), after:g(135,"#cdd1d7","#9fa4ac"), note:"First massing + palette" },
-        { v:"v2", label:"Concept v2", before:g(135,"#e3e5e9","#c9cdd4"), after:g(150,"#c2c6cd","#8f949c"), note:"Lower sofa line, warmer light" },
-        { v:"final", label:"Final", before:g(135,"#e3e5e9","#c9cdd4"), after:g(160,"#b7bcc4","#7d828a"), note:"Presentation render" } ]},
-      { id:"suite", name:"Master Suite", approved:null, versions:[
-        { v:"v1", label:"Concept v1", before:g(140,"#e8eaee","#d0d4d9"), after:g(140,"#c9cdd4","#a2a7af"), note:"Initial layout" },
-        { v:"final", label:"Final", before:g(140,"#e8eaee","#d0d4d9"), after:g(155,"#b2b7bf","#878c94"), note:"Presentation render" } ]},
+        { v:"v1", label:"Concept v1", before:"/assets/projects/aurora-1-sketch.jpg", after:"/assets/projects/aurora-1.jpg", note:"First massing + palette" },
+        { v:"v2", label:"Concept v2", before:"/assets/projects/aurora-1-sketch.jpg", after:"/assets/projects/aurora-1.jpg", note:"Lower sofa line, warmer light" },
+        { v:"final", label:"Final", before:"/assets/projects/aurora-1-sketch.jpg", after:"/assets/projects/aurora-1.jpg", note:"Presentation render" } ]},
+      { id:"suite", name:"Terrace", approved:null, versions:[
+        { v:"v1", label:"Concept v1", before:"/assets/projects/aurora-3-sketch.jpg", after:"/assets/projects/aurora-3.jpg", note:"Initial layout" },
+        { v:"final", label:"Final", before:"/assets/projects/aurora-3-sketch.jpg", after:"/assets/projects/aurora-3.jpg", note:"Presentation render" } ]},
       { id:"kitchen", name:"Kitchen", approved:null, versions:[
-        { v:"v1", label:"Concept v1", before:g(130,"#e6e8eb","#cdd1d7"), after:g(130,"#c2c6cd","#989da5"), note:"Island study" },
-        { v:"v2", label:"Concept v2", before:g(130,"#e6e8eb","#cdd1d7"), after:g(145,"#aeb3bb","#7d828a"), note:"Pendant + counter revised" } ]}
+        { v:"v1", label:"Concept v1", before:"/assets/projects/aurora-2-sketch.jpg", after:"/assets/projects/aurora-2.jpg", note:"Island study" },
+        { v:"v2", label:"Concept v2", before:"/assets/projects/aurora-2-sketch.jpg", after:"/assets/projects/aurora-2.jpg", note:"Pendant + counter revised" } ]}
     ]},
     approvals:[
       { id:"ap1", title:"Living Room moodboard", room:"Living Room", due:now+3*day, status:"pending" },
@@ -394,30 +431,33 @@ function demoPortal(){
   };
 }
 /* ----- client endpoints (each writes to the client's own DB file) ----- */
+/* the portal belongs to clients — staff work through the CMS desk and never get a stray workspace of their own */
+app.use("/api/portal",(req,res,next)=>{ if(req.path==="/events") return next(); const u=authUser(req);
+  if(u && u.role!=="user") return res.status(403).json({error:"This is a studio account — open client workspaces from the CMS.",staff:true}); next(); });
 app.get("/api/portal",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"});
   res.json({ portal: portalOf(u), user: safeUser(u) }); });
-/* live stream — EventSource can't send headers, so the token rides in ?t= */
+/* live stream — authorised by a one-minute ticket from POST /api/stream-ticket */
 app.get("/api/portal/events",(req,res)=>{
-  const t=verify(String(req.query.t||"")); if(!t) return res.status(401).json({error:"Unauthorized"});
-  const u=db.users.find(x=>x.id===t.uid); if(!u) return res.status(401).json({error:"Unauthorized"});
+  const u=streamUser(req); if(!u||u.id==="admin") return res.status(401).json({error:"Unauthorized"});
   sseOpen(req,res,u.id);
 });
 app.post("/api/portal/react",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"});
   const p=portalOf(u), { itemId, like }=req.body||{};
-  if(!validStr(itemId,60)) return res.status(400).json({error:"Bad item"});
+  if(!clean.validId(itemId)||!p.moodboards.rooms.some(r=>(r.items||[]).some(i=>i.id===itemId))) return res.status(400).json({error:"Bad item"});
   if(like===true||like===false){ p.reactions[itemId]={like,t:Date.now()}; pact(p,"client",(like?"Liked":"Passed on")+" a moodboard item", u.email); }
   else delete p.reactions[itemId];
   savePortal(u.id,p); res.json({ ok:true, reactions:p.reactions }); });
 app.post("/api/portal/comment",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"});
   const p=portalOf(u), { refId, text }=req.body||{};
-  if(!validStr(refId,80)||!validStr(text,2000)||!text.trim()) return res.status(400).json({error:"A comment is required"});
+  if(!clean.validId(refId)||(!p.comments[refId]&&Object.keys(p.comments).length>=2000)||!validStr(text,2000)||!text.trim()) return res.status(400).json({error:"A comment is required"});
   p.comments[refId]=p.comments[refId]||[];
   const c={ id:uid(), by:"client", text:text.trim().slice(0,2000), t:Date.now() };
-  p.comments[refId].push(c); pact(p,"client","Commented on "+refId, u.email);
+  p.comments[refId].push(c); if(p.comments[refId].length>500) p.comments[refId].shift(); pact(p,"client","Commented on "+refId, u.email);
   savePortal(u.id,p); res.json({ ok:true, comment:c }); });
 app.post("/api/portal/approve",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"});
   const p=portalOf(u), { id, action, note }=req.body||{};
   const a=p.approvals.find(x=>x.id===id); if(!a) return res.status(404).json({error:"Not found"});
+  if(a.status!=="pending") return res.status(409).json({error:"This was already decided — message the studio to reopen it."});
   if(action==="approve"){ a.status="approved"; a.decidedAt=Date.now(); delete a.note; pact(p,"client","Approved: "+a.title, u.email); }
   else if(action==="changes"){ a.status="changes"; a.decidedAt=Date.now(); a.note=validStr(note,2000)?note.trim().slice(0,2000):""; pact(p,"client","Requested changes: "+a.title, u.email); }
   else return res.status(400).json({error:"Bad action"});
@@ -433,7 +473,7 @@ app.post("/api/portal/message",(req,res)=>{ const u=authUser(req); if(!u) return
   const t=p.threads.find(x=>x.id===threadId); if(!t) return res.status(404).json({error:"Not found"});
   if(!validStr(text,4000)||!text.trim()) return res.status(400).json({error:"A message is required"});
   const m={ id:uid(), by:"client", text:text.trim().slice(0,4000), t:Date.now() };
-  t.messages.push(m); pact(p,"client","Message in “"+t.title+"”", u.email);
+  t.messages.push(m); if(t.messages.length>5000) t.messages.shift(); pact(p,"client","Message in “"+t.title+"”", u.email);
   savePortal(u.id,p); res.json({ ok:true, message:m }); });
 app.post("/api/portal/action",(req,res)=>{ const u=authUser(req); if(!u) return res.status(401).json({error:"Unauthorized"});
   const p=portalOf(u), { id, done }=req.body||{};
@@ -475,56 +515,53 @@ function can(req,res,area,action){
   if(!p[area]||!p[area][action]){ res.status(403).json({error:"Missing privilege: "+area+"."+action}); return null; }
   return u;
 }
+const clientById=id=>db.users.find(x=>x.id===id&&x.role==="user");
 const P_SECTIONS=["project","actions","moodboards","renders","approvals","materials","budget","threads","schedule"];
 app.get("/api/admin/portal/clients",(req,res)=>{ if(!can(req,res,"portal","view")) return;
   const list=db.users.filter(u=>u.role==="user").map(u=>{ const d=loadPortal(u.id); // clients only — staff never appear as clients
     return { id:u.id, email:u.email, createdAt:u.createdAt,
-      project:d&&d.project?d.project.name:null, phase:d&&d.project?d.project.phases[d.project.phase]:null,
+      project:d&&d.project?d.project.name:null, phase:d&&d.project?(d.project.phases||[])[d.project.phase]||null:null,
       pending:d?d.approvals.filter(a=>a.status==="pending").length:0,
       msgs:d?d.threads.reduce((s,t)=>s+t.messages.length,0):0,
       updatedAt:d?d.updatedAt:null }; });
   res.json({ clients:list }); });
 app.get("/api/admin/portal/:uid",(req,res)=>{ if(!can(req,res,"portal","view")) return;
-  const target=db.users.find(x=>x.id===req.params.uid); if(!target) return res.status(404).json({error:"No such client"});
+  const target=clientById(req.params.uid); if(!target) return res.status(404).json({error:"No such client"});
   let d=loadPortal(target.id); if(!d){ d=emptyPortal(); pact(d,"studio","Workspace created"); savePortal(target.id,d,true); }
   res.json({ portal:d, client:safeUser(target) }); });
-/* live stream for the master-control desk (staff token in ?t= — admin or designer) */
+/* live stream for the master-control desk (60-second ticket in ?t= — admin or designer) */
 app.get("/api/admin/portal/:uid/events",(req,res)=>{
-  const t=verify(String(req.query.t||"")); if(!t) return res.status(401).json({error:"Unauthorized"});
-  let eu=null;
-  if(t.uid){ eu=db.users.find(x=>x.id===t.uid);
-    if(!eu||(t.tv||0)!==(eu.tv||0)) return res.status(401).json({error:"Unauthorized"}); }
-  else if(t.role==="admin") eu={id:"admin",role:"admin"};
+  const eu=streamUser(req);
   if(!eu||!permsOf(eu).portal.view) return res.status(401).json({error:"Unauthorized"});
-  const target=db.users.find(x=>x.id===req.params.uid); if(!target) return res.status(404).json({error:"No such client"});
+  const target=clientById(req.params.uid); if(!target) return res.status(404).json({error:"No such client"});
   sseOpen(req,res,target.id);
 });
 app.put("/api/admin/portal/:uid",(req,res)=>{ const actor=can(req,res,"portal","edit"); if(!actor) return;
-  const target=db.users.find(x=>x.id===req.params.uid); if(!target) return res.status(404).json({error:"No such client"});
+  const target=clientById(req.params.uid); if(!target) return res.status(404).json({error:"No such client"});
   const { section, data }=req.body||{};
   if(P_SECTIONS.indexOf(section)<0) return res.status(400).json({error:"Unknown section"});
-  if(JSON.stringify(data||null).length>24_000_000) return res.status(413).json({error:"Section too large — try smaller images"});
-  let d=loadPortal(target.id)||emptyPortal();
-  d[section]=data; pact(d,"studio","Updated "+section, actor.email);
+  const d=loadPortal(target.id)||emptyPortal(), next=clean.section[section](data,d[section]);
+  if(JSON.stringify(next).length>24_000_000) return res.status(413).json({error:"Section too large — try smaller images"});
+  d[section]=next; pact(d,"studio","Updated "+section, actor.email);
   savePortal(target.id,d,true); logline({ev:"portal-admin-edit",by:actor.email,client:target.email,section});
-  res.json({ ok:true, updatedAt:d.updatedAt }); });
+  res.json({ ok:true, updatedAt:d.updatedAt, data:next }); });
 app.post("/api/admin/portal/:uid/reply",(req,res)=>{ const actor=can(req,res,"portal","reply"); if(!actor) return;
-  const target=db.users.find(x=>x.id===req.params.uid); if(!target) return res.status(404).json({error:"No such client"});
+  const target=clientById(req.params.uid); if(!target) return res.status(404).json({error:"No such client"});
   const d=loadPortal(target.id)||emptyPortal();
   const { threadId, refId, text, who }=req.body||{};
   if(!validStr(text,4000)||!text.trim()) return res.status(400).json({error:"A message is required"});
   const entry={ id:uid(), by:"studio", who:validStr(who,80)&&who.trim()?who.trim():"Elevé Studio", text:text.trim().slice(0,4000), t:Date.now() };
   if(threadId){ const t=d.threads.find(x=>x.id===threadId); if(!t) return res.status(404).json({error:"Thread not found"});
     t.messages.push(entry); pact(d,"studio","Replied in “"+t.title+"”", actor.email); }
-  else if(validStr(refId,80)){ d.comments[refId]=d.comments[refId]||[]; d.comments[refId].push(entry); pact(d,"studio","Replied on "+refId, actor.email); }
+  else if(clean.validId(refId)){ d.comments[refId]=d.comments[refId]||[]; d.comments[refId].push(entry); pact(d,"studio","Replied on "+refId, actor.email); }
   else return res.status(400).json({error:"threadId or refId required"});
   savePortal(target.id,d,true); logline({ev:"portal-reply",by:actor.email,client:target.email}); res.json({ ok:true, message:entry }); });
 app.post("/api/admin/portal/:uid/seed-demo",(req,res)=>{ const actor=can(req,res,"portal","edit"); if(!actor) return;
-  const target=db.users.find(x=>x.id===req.params.uid); if(!target) return res.status(404).json({error:"No such client"});
+  const target=clientById(req.params.uid); if(!target) return res.status(404).json({error:"No such client"});
   const d=demoPortal(); d.activity=[]; pact(d,"studio","Published the Aurora Penthouse showcase", actor.email);
   savePortal(target.id,d,true); logline({ev:"portal-seed",by:actor.email,client:target.email}); res.json({ ok:true }); });
 app.post("/api/admin/portal/:uid/reset",(req,res)=>{ const actor=can(req,res,"portal","reset"); if(!actor) return;
-  const target=db.users.find(x=>x.id===req.params.uid); if(!target) return res.status(404).json({error:"No such client"});
+  const target=clientById(req.params.uid); if(!target) return res.status(404).json({error:"No such client"});
   const d=emptyPortal(); pact(d,"studio","Workspace reset", actor.email);
   savePortal(target.id,d,true); logline({ev:"portal-reset",by:actor.email,client:target.email}); res.json({ ok:true }); });
 
@@ -536,19 +573,33 @@ app.get("/api/admin/users",(req,res)=>{ if(!can(req,res,"accounts","view")) retu
       project:d&&d.project?d.project.name:null,
       msgs:d?d.threads.reduce((s,t)=>s+t.messages.length,0):0,
       builderProjects:db.projects.filter(p=>p.ownerId===u.id).length }; }) }); });
-app.post("/api/admin/users",(req,res)=>{ const actor=can(req,res,"accounts","create"); if(!actor) return;
-  const { email, password, role }=req.body||{};
-  if(!validStr(email,200)||!/.+@.+\..+/.test(email)) return res.status(400).json({error:"A valid email is required"});
-  if(!validStr(password,200)||password.length<6) return res.status(400).json({error:"Password must be at least 6 characters"});
-  if(db.users.find(u=>u.email===email.toLowerCase())) return res.status(409).json({error:"That email is already registered"});
-  const salt=crypto.randomBytes(16).toString("hex");
-  const ROLE_OK=["user","designer","editor","admin"];
-  const u={ id:uid(), email:email.toLowerCase(), salt, pass:hash(password,salt), role:ROLE_OK.indexOf(role)>=0?role:"user", plan:"free", createdAt:Date.now() };
+/* Only an admin may touch admins or staff roles and privileges. Without this, a designer who was given
+   "accounts: edit" could promote themselves, or reset an admin's password and sign in as them. */
+const isAdmin=u=>u.role==="admin", ROLE_OK=["user","designer","editor","admin"];
+const deny=(res,msg)=>{ res.status(403).json({error:msg}); return true; };
+app.post("/api/admin/users", wrap(async (req,res)=>{ const actor=can(req,res,"accounts","create"); if(!actor) return;
+  const { password }=req.body, email=clean.email(req.body.email), role=ROLE_OK.includes(req.body.role)?req.body.role:"user";
+  if(role!=="user"&&!isAdmin(actor)) return deny(res,"Only an admin can create staff accounts.");
+  if(!email) return res.status(400).json({error:"A valid email is required"});
+  if(pwError(password)) return res.status(400).json({error:pwError(password)});
+  const salt=crypto.randomBytes(16).toString("hex"), pass=await hash(password,salt);
+  if(db.users.find(u=>u.email===email)) return res.status(409).json({error:"That email is already registered"});
+  const u={ id:uid(), email, salt, pass, role, plan:"free", createdAt:Date.now() };
   db.users.push(u); persist(); logline({ev:"admin-user-create",by:actor.email,email:u.email,role:u.role}); insDirty();
-  res.json({ ok:true, user:safeUser(u) }); });
-app.put("/api/admin/users/:uid",(req,res)=>{ const actor=can(req,res,"accounts","edit"); if(!actor) return;
+  res.json({ ok:true, user:safeUser(u) }); }));
+app.put("/api/admin/users/:uid", wrap(async (req,res)=>{ const actor=can(req,res,"accounts","edit"); if(!actor) return;
   const u=db.users.find(x=>x.id===req.params.uid); if(!u) return res.status(404).json({error:"No such account"});
   const b=req.body||{};
+  if(!isAdmin(actor)){
+    if(u.role!=="user") return deny(res,"Only an admin can change staff accounts.");
+    if(b.perms!==undefined||(b.role!==undefined&&b.role!=="user")) return deny(res,"Only an admin can grant roles or privileges.");
+  }
+  /* validate everything first, then apply — a rejected request changes nothing */
+  const nextEmail=b.email!==undefined?clean.email(b.email):undefined;
+  if(b.email!==undefined&&!nextEmail) return res.status(400).json({error:"Invalid email"});
+  if(nextEmail&&db.users.find(x=>x.email===nextEmail&&x.id!==u.id)) return res.status(409).json({error:"That email is already registered"});
+  if(b.password!==undefined&&b.password!==""&&pwError(b.password)) return res.status(400).json({error:pwError(b.password)});
+  if(b.role!==undefined&&u.role==="admin"&&b.role!=="admin"&&db.users.filter(isAdmin).length<=1) return res.status(409).json({error:"This is the only admin account — make someone else admin first."});
   if(b.perms!==undefined){ /* per-user privilege overrides (staff roles only; admin is never restricted) */
     const p={}; let any=false;
     if(b.perms&&typeof b.perms==="object") for(const area in PERM_SHAPE){
@@ -558,34 +609,29 @@ app.put("/api/admin/users/:uid",(req,res)=>{ const actor=can(req,res,"accounts",
     if(any) u.perms=p; else delete u.perms;
   }
   if(b.email!==undefined){
-    if(!validStr(b.email,200)||!/.+@.+\..+/.test(b.email)) return res.status(400).json({error:"Invalid email"});
-    const e=b.email.toLowerCase();
-    if(db.users.find(x=>x.email===e&&x.id!==u.id)) return res.status(409).json({error:"That email is already registered"});
-    u.email=e;
+    u.email=nextEmail;
   }
   if(b.role!==undefined){
     const r=(["user","designer","editor","admin"].indexOf(b.role)>=0)?b.role:"user";
-    if(u.role==="admin"&&r!=="admin"&&db.users.filter(x=>x.role==="admin").length<=1)
-      return res.status(409).json({error:"This is the only admin account — make someone else admin first."});
     if(r!==u.role&&b.perms===undefined) delete u.perms; // role change resets custom privileges to the new role's defaults
     u.role=r;
   }
   if(b.password!==undefined&&b.password!==""){
-    if(!validStr(b.password,200)||b.password.length<6) return res.status(400).json({error:"Password must be at least 6 characters"});
-    u.salt=crypto.randomBytes(16).toString("hex"); u.pass=hash(b.password,u.salt);
+    const salt=crypto.randomBytes(16).toString("hex"), pass=await hash(b.password,salt); u.salt=salt; u.pass=pass;
     u.tv=(u.tv||0)+1; // sign out every existing session for this account, everywhere
   }
-  persist(); logline({ev:"admin-user-edit",by:actor.email,email:u.email,changed:Object.keys(b).join(",")}); insDirty();
-  res.json({ ok:true, user:safeUser(u) }); });
+  persist(); logline({ev:"admin-user-edit",by:actor.email,email:u.email,changed:Object.keys(b).filter(k=>["email","role","perms","password"].includes(k)).join(",")}); insDirty();
+  res.json({ ok:true, user:safeUser(u) }); }));
 app.delete("/api/admin/users/:uid",(req,res)=>{ const actor=can(req,res,"accounts","delete"); if(!actor) return;
   const i=db.users.findIndex(x=>x.id===req.params.uid); if(i<0) return res.status(404).json({error:"No such account"});
   const u=db.users[i];
+  if(u.role!=="user"&&!isAdmin(actor)) return deny(res,"Only an admin can delete staff accounts.");
   if(u.role==="admin"&&db.users.filter(x=>x.role==="admin").length<=1)
     return res.status(409).json({error:"This is the only admin account — it can't be deleted."});
   db.users.splice(i,1);
   db.projects=db.projects.filter(p=>p.ownerId!==u.id);          // their builder projects
   try{ if(fs.existsSync(pFile(u.id))) fs.unlinkSync(pFile(u.id)); }catch(e){}  // their portal DB
-  pCache.delete(u.id); clearTimeout(pTimers.get(u.id)); pTimers.delete(u.id);
+  pCache.delete(u.id); clearTimeout(pTimers.get(u.id)); pTimers.delete(u.id); pgMark("portal:"+u.id);
   const subs=pSubs.get(u.id); if(subs){ for(const r of subs){ try{ r.end(); }catch(e){} } pSubs.delete(u.id); }
   persist(); logline({ev:"admin-user-delete",by:actor.email,email:u.email}); insDirty();
   res.json({ ok:true }); });
@@ -607,7 +653,7 @@ function liveCounts(){ sweepPresence(); const by={site:0,builder:0,portal:0,cms:
 app.post("/api/presence",(req,res)=>{ const b=req.body||{};
   const id=validStr(b.id,60)?b.id:null;
   const area=["site","builder","portal","cms"].indexOf(b.area)>=0?b.area:"site";
-  if(id){ presence.set(id,{ area, t:Date.now(), path:validStr(b.path,200)?b.path.slice(0,200):"" }); if(presence.size>3000) sweepPresence(); }
+  if(id && (presence.has(id)||presence.size<3000)){ presence.set(id,{ area, t:Date.now(), path:validStr(b.path,200)?b.path.slice(0,200):"" }); if(presence.size>3000) sweepPresence(); }
   res.json({ ok:true }); });
 
 /* ---------- realtime push for the admin Insights dashboard ----------
@@ -616,11 +662,9 @@ app.post("/api/presence",(req,res)=>{ const b=req.body||{};
 const insSubs=new Set(); let insPingT=null, lastLive="";
 function insEmit(){ const p="data:"+JSON.stringify({t:Date.now()})+"\n\n"; for(const r of insSubs){ try{ r.write(p); }catch(e){} } }
 function insDirty(){ if(!insSubs.size||insPingT) return; insPingT=setTimeout(()=>{ insPingT=null; insEmit(); }, 400); } // coalesce a burst into one push (~400ms)
-setInterval(()=>{ if(!insSubs.size) return; const lc=JSON.stringify(liveCounts()); if(lc!==lastLive){ lastLive=lc; insEmit(); } }, 5000); // presence join/leave → push within 5s
+setInterval(()=>{ if(!insSubs.size) return; const lc=JSON.stringify(liveCounts()); if(lc!==lastLive){ lastLive=lc; insEmit(); } }, 5000).unref(); // presence join/leave → push within 5s
 app.get("/api/admin/insights/events",(req,res)=>{
-  const t=verify(String(req.query.t||"")); let ok=false;
-  if(t&&t.uid){ const u=db.users.find(x=>x.id===t.uid); ok=!!u&&u.role==="admin"&&(t.tv||0)===(u.tv||0); }
-  else if(t&&t.role==="admin"&&!t.uid) ok=true;
+  const u=streamUser(req), ok=!!u&&u.role==="admin";
   if(!ok){ res.status(403).end(); return; }
   res.writeHead(200,{ "Content-Type":"text/event-stream","Cache-Control":"no-cache, no-transform","Connection":"keep-alive","X-Accel-Buffering":"no" });
   res.write("retry: 3000\n\n"); insSubs.add(res);
@@ -659,11 +703,48 @@ app.get("/api/admin/insights",(req,res)=>{ const u=authUser(req); if(!u||u.role!
 });
 
 /* ---------- static site ---------- */
-app.use(express.static(SITE, { extensions:["html"], setHeaders:function(res,fp){
-  if(/\.(js|css|mp3|wav|glb|svg|png|jpg|jpeg|webp|woff2?)$/i.test(fp)) res.setHeader("Cache-Control","public, max-age=604800");
-  else if(/\.html$/i.test(fp)) res.setHeader("Cache-Control","no-cache");
-} }));
-app.use((req,res)=>{ res.status(404); if(req.accepts("html")) return res.sendFile(path.join(SITE,"404.html"),err=>{ if(err) res.send("Not found"); }); res.json({error:"Not found"}); });
+const REAL_SITE=fs.realpathSync(SITE);
+/* Published content reaches the public pages as one small script, so the first paint is already right (the old way
+   loaded the page, fetched the content, then reloaded). Photos uploaded in the CMS become real cacheable image URLs. */
+let live={ from:null, js:"", media:new Map() };
+function liveContent(){
+  if(live.from===db.content && live.js) return live;
+  const media=new Map(), walk=v=>{
+    if(typeof v==="string"){ const m=/^data:image\/(png|jpe?g|webp|gif|avif);base64,(.+)$/.exec(v); if(!m) return v;
+      const buf=Buffer.from(m[2],"base64"), name=crypto.createHash("sha256").update(buf).digest("hex").slice(0,24)+"."+m[1]; media.set(name,{ buf, type:"image/"+m[1].replace("jpg","jpeg") }); return "media/"+name; }
+    if(Array.isArray(v)) return v.map(walk);
+    if(v&&typeof v==="object"){ const o={}; for(const k in v) o[k]=walk(v[k]); return o; }
+    return v; };
+  const out=clean.content(db.content||{})||{};
+  return live={ from:db.content, js:"window.__CMS_LIVE="+JSON.stringify(walk(out)).replace(/</g,"\\u003c").replace(/\u2028|\u2029/g,"")+";", media };
+}
+app.get("/content.js",(req,res)=>{ res.setHeader("Cache-Control","no-cache"); res.type("application/javascript").send(liveContent().js); });
+app.get("/media/:name",(req,res,next)=>{ const m=liveContent().media.get(req.params.name); if(!m) return next(); res.setHeader("Cache-Control","public, max-age=31536000, immutable"); res.type(m.type).send(m.buf); });
+app.get("/robots.txt",(req,res)=> res.type("text/plain").send("User-agent: *\nAllow: /\nDisallow: /cms.html\nDisallow: /admin.html\nDisallow: /portal.html\nDisallow: /api/\n"+(SITE_URL?"Sitemap: "+SITE_URL+"/sitemap.xml\n":"")));
+app.get("/sitemap.xml",(req,res)=>{ const base=SITE_URL||(req.protocol+"://"+String(req.headers.host||"localhost").replace(/[^A-Za-z0-9.:\-[\]]/g,""));
+  res.type("application/xml").send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+
+    ["","gallery.html","materials.html","builder.html","pricing.html","book.html","privacy.html","terms.html","accessibility.html"].map(p=>"  <url><loc>"+base+"/"+p+"</loc></url>").join("\n")+"\n</urlset>\n"); });
+app.use((req,res,next)=>{
+  if(req.path.startsWith("/api/")) return res.status(404).json({error:"Not found"});
+  if(req.method!=="GET"&&req.method!=="HEAD") return res.status(405).json({error:"Method not allowed"});
+  let rel; try{ rel=decodeURIComponent(req.path).replace(/^\/+/,""); }catch(e){ return next(); }
+  if(rel==="") rel="index.html";
+  if(!/\.[A-Za-z0-9]+$/.test(rel)) rel+=".html";                       // /gallery works as well as /gallery.html
+  if(!sec.isPublic(rel)) return next();                                // everything not on the allow-list is a plain 404
+  const file=path.join(REAL_SITE,rel);
+  let real; try{ real=fs.realpathSync(file); }catch(e){ return next(); }
+  if(!real.startsWith(REAL_SITE+path.sep)) return next();              // no escaping through .. or symlinks
+  if(/\.html$/i.test(rel)){ sec.pageCsp(req,res,real); res.setHeader("Cache-Control","no-cache"); }
+  else if(/\.(js|css)$/i.test(rel) && !rel.startsWith("vendor/")) res.setHeader("Cache-Control","no-cache"); // revalidated by ETag, so a deploy is visible at once
+  else res.setHeader("Cache-Control","public, max-age=2592000");
+  res.sendFile(real,{ dotfiles:"deny", cacheControl:false },err=>{ if(err&&!res.headersSent) next(); });
+});
+app.use((req,res)=>{ res.status(404); const f=path.join(REAL_SITE,"404.html");
+  if(req.accepts("html")&&fs.existsSync(f)){ sec.pageCsp(req,res,f); return res.sendFile(f); } res.json({error:"Not found"}); });
+/* errors: a short JSON answer for the visitor, the detail only in the server console */
+app.use((err,req,res,next)=>{ if(res.headersSent) return next(err);
+  const status=err.status>=400&&err.status<500?err.status:500; if(status===500) console.error(req.method,req.path,err);
+  res.status(status).json({ error: status===413?"That's too large to send.":status===400?"That request couldn't be read.":status===500?"Something went wrong on our side.":err.message }); });
 
 app.ready = pgInit();          // resolves immediately when DATABASE_URL is not set
 app.ready.catch(()=>{});       // avoid unhandled-rejection kill when used as a module; main mode handles it below
@@ -671,15 +752,17 @@ if (require.main === module) {
   app.ready.then(()=>{
   backup(); setInterval(backup, 1000*60*60*6);
   ["SIGTERM","SIGINT"].forEach(sig=>process.on(sig, ()=>{  // flush pending writes on shutdown (deploys, spin-down)
-    try{ clearTimeout(saveT); writeDbNow(); }catch(e){}
+    try{ clearTimeout(saveT); writeDbNow(); if(pgPool) pgDirty.add("db");
+      for(const [k,t] of pTimers){ clearTimeout(t); const doc=pCache.get(k); if(doc) savePortal(k,doc,true); } }catch(e){}
     Promise.resolve(pgFlush()).catch(()=>{}).then(()=>process.exit(0));
   }));
-  app.listen(PORT, ()=>{
+  const srv=app.listen(PORT, ()=>{
     console.log("Elevé server \u2192 http://localhost:"+PORT);
-    console.log("Admin password: "+(process.env.ADMIN_PASSWORD?"(env)":"eleve-admin (default \u2014 change it)"));
+    console.log("Admin password: "+(process.env.ADMIN_PASSWORD?"(env)":"eleve-admin (local default \u2014 set ADMIN_PASSWORD)"));
     console.log("Persistence: "+(PG_URL?"Postgres (DATABASE_URL)":"local JSON file (dev)"));
     console.log("Billing: "+(STRIPE_KEY?"Stripe key present":"not configured (set STRIPE_SECRET)"));
   });
+  srv.headersTimeout=15000; srv.requestTimeout=120000; srv.keepAliveTimeout=65000; // slow-client protection
   }).catch(e=>{ console.error("FATAL: could not reach Postgres (DATABASE_URL): "+e.message); process.exit(1); });
 }
 module.exports = app;
